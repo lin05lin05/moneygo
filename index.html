@@ -76,14 +76,18 @@ const BASE_COLORS={'美食':'#FF6B6B','娛樂':'#4D96FF','必要支出':'#FFD23F
 const EXTRA=['#6BCB77','#C77DFF','#FF9F1C','#2EC4B6','#F15BB5','#9B5DE5','#00BBF9','#FEE440'];
 const BANK_COLORS=['#FFB4C8','#A8DAFF','#C9F2A6','#FFE08A','#D9C2FF','#FFCBA4'];
 
-function emptyData(){return{records:[],categories:{expense:['美食','娛樂','必要支出'],income:['薪水','打工','獎金','其他']},banks:[],funds:[],deposits:[],missions:{}}}
+const PAY_DEFAULTS=['現金','轉帳','LINE Pay','信用卡','街口支付','悠遊卡'];
+const PAY_COLORS={'現金':'#6BCB77','轉帳':'#4D96FF','LINE Pay':'#3DDC84','信用卡':'#C77DFF','街口支付':'#FF6B6B','悠遊卡':'#FFD23F','未填':'#e5e5e5'};
+function payColor(p,all){if(PAY_COLORS[p])return PAY_COLORS[p];const i=Math.max(0,all.filter(x=>!PAY_COLORS[x]).indexOf(p));return EXTRA[(i+3)%EXTRA.length]}
+function emptyData(){return{records:[],categories:{expense:['美食','娛樂','必要支出'],income:['薪水','打工','獎金','其他']},banks:[],funds:[],deposits:[],missions:{},payMethods:[...PAY_DEFAULTS]}}
 function normalize(d){
   const e=emptyData();if(!d||typeof d!=='object')return e;
   const cats=d.categories||{};
   const exp=Array.isArray(cats.expense)?cats.expense.map(String):e.categories.expense;
   ['美食','娛樂','必要支出'].forEach(c=>{if(!exp.includes(c))exp.unshift(c)});
   return{
-    records:Array.isArray(d.records)?d.records.filter(r=>r&&r.date&&!isNaN(r.amount)).map(r=>({id:String(r.id||uid()),type:r.type==='income'?'income':'expense',date:String(r.date),amount:Number(r.amount),category:String(r.category||'其他'),note:String(r.note||''),...(/^\d{4}-\d{2}$/.test(r.month||'')&&r.month!==String(r.date).slice(0,7)?{month:r.month}:{})})):[],
+    records:Array.isArray(d.records)?d.records.filter(r=>r&&r.date&&!isNaN(r.amount)).map(r=>({id:String(r.id||uid()),type:r.type==='income'?'income':'expense',date:String(r.date),amount:Number(r.amount),category:String(r.category||'其他'),note:String(r.note||''),...(r.type!=='income'&&r.pay?{pay:String(r.pay)}:{}),...(/^\d{4}-\d{2}$/.test(r.month||'')&&r.month!==String(r.date).slice(0,7)?{month:r.month}:{})})):[],
+    payMethods:Array.isArray(d.payMethods)&&d.payMethods.length?d.payMethods.map(String):[...PAY_DEFAULTS],
     categories:{expense:exp,income:Array.isArray(cats.income)?cats.income.map(String):e.categories.income},
     banks:Array.isArray(d.banks)?d.banks.map((b,i)=>({id:String(b.id||uid()),name:String(b.name||'無名銀行'),color:b.color||BANK_COLORS[i%BANK_COLORS.length]})):[],
     funds:Array.isArray(d.funds)?d.funds.map(f=>({id:String(f.id||uid()),bankId:String(f.bankId),name:String(f.name||'備用金')})):[],
@@ -110,6 +114,8 @@ function sampleData(){
     R('expense',P,1,12000,'必要支出','房租'),R('expense',P,5,1280,'必要支出','交通月票'),R('expense',P,9,2350,'美食','生日大餐'),
     R('expense',P,14,780,'美食','手搖飲集點'),R('expense',P,17,1500,'娛樂','演唱會周邊'),R('expense',P,22,650,'娛樂','桌遊店'),R('expense',P,25,390,'寵物','貓罐頭'),
   ];
+  const PAYS={'房租':'轉帳','電話費':'信用卡','交通月票':'悠遊卡','水電瓦斯':'轉帳','遊戲課金（手滑）':'信用卡','演唱會周邊':'信用卡','電影＋爆米花':'LINE Pay','KTV 唱到破音':'LINE Pay','生日大餐':'信用卡','麻辣火鍋聚餐':'LINE Pay','韓式炸雞配啤酒':'街口支付','珍奶半糖少冰':'悠遊卡','手搖飲集點':'LINE Pay'};
+  records.forEach(r=>{if(r.type==='expense')r.pay=PAYS[r.note]||'現金'});
   const b1={id:uid(),name:'小豬銀行',color:BANK_COLORS[0]},b2={id:uid(),name:'鯨魚銀行',color:BANK_COLORS[1]};
   const f1={id:uid(),bankId:b1.id,name:'備用金'},f2={id:uid(),bankId:b1.id,name:'緊急備用金'},f3={id:uid(),bankId:b2.id,name:'投資'},f4={id:uid(),bankId:b2.id,name:'美金'};
   const D=(f,ym,day,amount,note)=>({id:uid(),bankId:f.bankId,fundId:f.id,amount,date:d(ym,day),note});
@@ -128,12 +134,26 @@ function sampleData(){
 const belongOf=r=>r.month||r.date.slice(0,7);
 const shortDate=d=>`${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`;
 const mLabel=ym=>`${Number(ym.slice(5,7))} 月`;
-function monthStats(data,ym){
-  const recs=data.records.filter(r=>belongOf(r)===ym);
+const parseD=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fmtD=dt=>`${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
+const addDays=(s,k)=>{const d=parseD(s);d.setDate(d.getDate()+k);return fmtD(d)};
+const weekStart=s=>{const d=parseD(s);d.setDate(d.getDate()-(d.getDay()+6)%7);return fmtD(d)};
+const WD=['一','二','三','四','五','六','日'];
+const weekLabel=ws=>`${shortDate(ws)}（一）～ ${shortDate(addDays(ws,6))}（日）`;
+function groupStats(recs,deps){
   const inc=recs.filter(r=>r.type==='income'),exp=recs.filter(r=>r.type==='expense');
-  const deps=data.deposits.filter(x=>x.date.slice(0,7)===ym);
-  const byCat={};exp.forEach(r=>{byCat[r.category]=(byCat[r.category]||0)+r.amount});
-  return{recs,inc,exp,deps,income:sum(inc),expense:sum(exp),saved:sum(deps),byCat};
+  const byCat={},byPay={};exp.forEach(r=>{byCat[r.category]=(byCat[r.category]||0)+r.amount;const p=r.pay||'未填';byPay[p]=(byPay[p]||0)+r.amount});
+  return{recs,inc,exp,deps,income:sum(inc),expense:sum(exp),saved:sum(deps),byCat,byPay};
+}
+// 每週分析：依「實際入帳／消費日期」計算，週一到週日
+function weekStats(data,ws){
+  const we=addDays(ws,6),inR=d=>d>=ws&&d<=we;
+  const g=groupStats(data.records.filter(r=>inR(r.date)),data.deposits.filter(x=>inR(x.date)));
+  g.byDay=Array.from({length:7},(_,i)=>{const day=addDays(ws,i);return{day,exp:sum(g.exp.filter(r=>r.date===day)),inc:sum(g.inc.filter(r=>r.date===day))}});
+  return g;
+}
+function monthStats(data,ym){
+  return groupStats(data.records.filter(r=>belongOf(r)===ym),data.deposits.filter(x=>x.date.slice(0,7)===ym));
 }
 function evalMission(m,st,ym){
   const now=curMonth();
@@ -150,9 +170,9 @@ function evalMission(m,st,ym){
   const achieved=cur>=t;
   return{cur,target:t,pct,achieved,label:achieved?'任務達成！':`還差 ${money(t-cur)}`};
 }
-function diagnose(st){
+function diagnose(st,unit='本月'){const nextU=unit==='本週'?'下週':'下個月';
   const total=st.expense,inc=st.income;
-  if(!total)return{rank:'修行僧',lines:['本月零支出？你是不是住在山洞裡練功？','錢包正在冬眠，記得醒來時餵它一點收入。']};
+  if(!total)return{rank:'修行僧',lines:[`${unit}零支出？你是不是住在山洞裡練功？`,'錢包正在冬眠，記得醒來時餵它一點收入。']};
   const share=c=>(st.byCat[c]||0)/total;
   const top=Object.entries(st.byCat).sort((a,b)=>b[1]-a[1])[0];
   let rank='平衡大師',lines=[];
@@ -162,8 +182,8 @@ function diagnose(st){
   else lines.push(`花最多的是「${top[0]}」，佔了 ${Math.round(top[1]/total*100)}%，記得多看它兩眼。`);
   if(inc>0&&total>inc){lines.push('支出已經超車收入！錢包正在發出 SOS 求救訊號。');rank='錢包急救中'}
   else if(inc>0&&total<=inc*.5)lines.push(`只花了收入的 ${Math.round(total/inc*100)}%，存錢力爆表，給你一個金幣擊掌！`);
-  else if(inc>0)lines.push(`花掉收入的 ${Math.round(total/inc*100)}%，還有空間，下個月挑戰再省一點點。`);
-  else lines.push('本月還沒記到收入，錢錢仔有點緊張地咬手指。');
+  else if(inc>0)lines.push(`花掉收入的 ${Math.round(total/inc*100)}%，還有空間，${nextU}挑戰再省一點點。`);
+  else lines.push(`${unit}還沒記到收入，錢錢仔有點緊張地咬手指。`);
   return{rank,lines};
 }
 const CHEERS=['你根本是理財界的隱藏大魔王！','錢錢仔感動到原地轉三圈！','這個自律程度，連撲滿都想跟你合照。','恭喜升級！錢包血量 +100。','銀行行員看到你會起立鼓掌。','你今天的存在感，比發票中獎還閃亮。','任務完成！請收下一枚想像中的金牌。','未來的你正在偷偷感謝現在的你。','太猛了，連計算機都按不出你的厲害。','錢錢仔宣布：今天放你一天「爽」假！','你把錢管得服服貼貼，像在馴龍。','這波操作，可以寫進理財教科書第一章。'];
@@ -250,7 +270,7 @@ function Donut({items,total,size=220}){
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function stickerBox(ctx,x,y,w,h,fill,r=28){ctx.fillStyle='#16121f';rr(ctx,x+10,y+10,w,h,r);ctx.fill();ctx.fillStyle=fill;rr(ctx,x,y,w,h,r);ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#16121f';ctx.stroke()}
 function wrapText(ctx,text,maxW){const lines=[];let line='';for(const ch of text){const t=line+ch;if(ctx.measureText(t).width>maxW&&line){lines.push(line);line=ch}else line=t}if(line)lines.push(line);return lines}
-async function renderCard(ym,st,items,diag){
+async function renderCard(title,kind,unit,st,items,diag){
   try{await Promise.all(['700 40px Huninn','900 40px "Noto Sans TC"','40px "Lilita One"'].map(f=>document.fonts.load(f,'錢錢闖關0123')));await document.fonts.ready}catch(e){}
   const W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');
   const F=(w,s)=>`${w} ${s}px Huninn, "Noto Sans TC", sans-serif`,N=s=>`${s}px "Lilita One", Huninn, sans-serif`;
@@ -258,10 +278,10 @@ async function renderCard(ym,st,items,diag){
   for(let y=12;y<H;y+=30)for(let x=12;x<W;x+=30){ctx.beginPath();ctx.arc(x,y,3,0,7);ctx.fill()}
   // 標題
   stickerBox(ctx,50,46,970,190,'#FFD23F',34);const mimg=await loadMascotImg(true);if(mimg)ctx.drawImage(mimg,82,38,160,190);
-  ctx.fillStyle='#16121f';ctx.font=F(700,34);ctx.fillText('錢錢闖關大冒險・月報',260,112);
-  ctx.font=F(900,62);ctx.fillText(`${monthLabel(ym)} 支出分析`,260,186);
+  ctx.fillStyle='#16121f';ctx.font=F(700,34);ctx.fillText(`錢錢闖關大冒險・${kind}`,260,112);
+  let fs=62;ctx.font=F(900,fs);while(ctx.measureText(title).width>740&&fs>34){fs-=2;ctx.font=F(900,fs)}ctx.fillText(title,260,186);
   // 總額三貼紙
-  const chips=[['本月收入',st.income,'#C9F2A6'],['本月支出',st.expense,'#FFB4C8'],['存進銀行',st.saved,'#A8DAFF']];
+  const chips=[[`${unit}收入`,st.income,'#C9F2A6'],[`${unit}支出`,st.expense,'#FFB4C8'],['存進銀行',st.saved,'#A8DAFF']];
   chips.forEach(([l,v,c],i)=>{const x=50+i*330;stickerBox(ctx,x,270,310,130,c,24);ctx.fillStyle='#16121f';ctx.font=F(700,28);ctx.fillText(l,x+24,316);ctx.font=N(v>=1e6?40:48);ctx.fillText(Math.round(v).toLocaleString('zh-TW'),x+24,378)});
   // 圖表區
   stickerBox(ctx,50,436,970,500,'#fffdf6',30);
@@ -282,7 +302,7 @@ async function renderCard(ym,st,items,diag){
   const top=[...st.exp].sort((x,y)=>y.amount-x.amount).slice(0,3);
   top.forEach((t,i)=>{const y=1084+i*62;ctx.fillStyle=['#FFD23F','#fff','#FF9F1C'][i];ctx.beginPath();ctx.arc(98,y-10,22,0,7);ctx.fill();ctx.lineWidth=4;ctx.stroke();ctx.fillStyle='#16121f';ctx.font=N(28);ctx.textAlign='center';ctx.fillText(i+1,98,y);ctx.textAlign='left';
     ctx.font=F(700,26);let n=t.note||t.category;while(ctx.measureText(n).width>190&&n.length>1)n=n.slice(0,-1);if(n!==(t.note||t.category))n+='…';ctx.fillText(n,134,y);ctx.textAlign='right';ctx.font=N(28);ctx.fillText(Math.round(t.amount).toLocaleString('zh-TW'),465,y);ctx.textAlign='left'});
-  if(!top.length){ctx.font=F(700,26);ctx.fillText('本月還沒有花費紀錄',80,1090)}
+  if(!top.length){ctx.font=F(700,26);ctx.fillText(`${unit}還沒有花費紀錄`,80,1090)}
   // 診斷
   stickerBox(ctx,526,972,494,300,'#FF6B9D',28);ctx.fillStyle='#16121f';ctx.font=F(900,32);ctx.fillText(`消費診斷：${diag.rank}`,556,1024);
   ctx.font=F(700,26);let ty=1070;diag.lines.forEach(l=>{wrapText(ctx,l,436).forEach(w=>{if(ty<1258){ctx.fillText(w,556,ty);ty+=36}});ty+=8});
@@ -346,9 +366,11 @@ function MissionForm({data,onClose,onSave}){
 /* ========== 收支紀錄 ========== */
 function Records({data,setData,ym,st,toast}){
   const defDate=()=>ym===curMonth()?todayStr():`${ym}-01`;
-  const blank=()=>({type:'expense',date:defDate(),amount:'',category:'美食',note:'',belong:ym,split:false,date2:'',amount2:''});
+  const blank=()=>({type:'expense',pay:(data.payMethods||PAY_DEFAULTS)[0],date:defDate(),amount:'',category:'美食',note:'',belong:ym,split:false,date2:'',amount2:''});
   const[f,setF]=useState(blank);
-  const[newCat,setNewCat]=useState('');
+  const[newCat,setNewCat]=useState('');const[newPay,setNewPay]=useState('');
+  const pays=data.payMethods||PAY_DEFAULTS;
+  const addPay=()=>{const p=newPay.trim();if(!p)return;if(!pays.includes(p)){setData(d=>({...d,payMethods:[...(d.payMethods||PAY_DEFAULTS),p]}));toast(`新的付款方式「${p}」加入！`)}set('pay',p);setNewPay('')};
   useEffect(()=>{setF(p=>({...p,belong:ym,date:p.date.slice(0,7)===ym?p.date:defDate()}))},[ym]);
   const cats=data.categories[f.type];
   const set=(k,v)=>setF(p=>{const n={...p,[k]:v};if(k==='type'){n.category=data.categories[v][0];if(v==='expense')n.split=false}
@@ -358,7 +380,7 @@ function Records({data,setData,ym,st,toast}){
   const addCat=()=>{const c=newCat.trim();if(!c)return;if(cats.includes(c)){set('category',c);setNewCat('');return}setData(d=>({...d,categories:{...d.categories,[f.type]:[...d.categories[f.type],c]}}));set('category',c);setNewCat('');toast(`新分類「${c}」誕生！`)};
   const dm=(f.date||defDate()).slice(0,7);
   const belongOpts=[...new Set([addMonth(dm,-1),dm,addMonth(dm,1),ym])].sort();
-  const mk=(date,amount,note)=>{const r={id:uid(),type:f.type,date,amount,category:f.category,note};if(f.belong!==date.slice(0,7))r.month=f.belong;return r};
+  const mk=(date,amount,note)=>{const r={id:uid(),type:f.type,date,amount,category:f.category,note};if(f.type==='expense')r.pay=f.pay||pays[0];if(f.belong!==date.slice(0,7))r.month=f.belong;return r};
   const submit=e=>{e.preventDefault();const a=Number(f.amount);if(!(a>0)||!f.date)return;const note=f.note.trim();
     if(f.split){const a2=Number(f.amount2);if(!(a2>0)||!f.date2){toast('第二筆的日期和金額也要填喔');return}
       const base=note||`${mLabel(f.belong)}${f.category}`;
@@ -381,6 +403,8 @@ function Records({data,setData,ym,st,toast}){
       {(crossHint(f.date,f.belong)||(f.split&&crossHint(f.date2,f.belong)))&&<p className="sticker px-3 py-2 text-sm font-bold" style={{background:'#FFF1A8'}}>{[crossHint(f.date,f.belong),f.split?crossHint(f.date2,f.belong):''].filter(Boolean).join('；')}，任務進度和分析都會用 {mLabel(f.belong)} 計算。</p>}
       <Field label="分類"><div className="flex flex-wrap gap-2">{cats.map(c=><button type="button" key={c} onClick={()=>set('category',c)} aria-pressed={f.category===c} className="sticker px-3 py-1.5 text-sm font-bold min-h-[40px]" style={{background:f.category===c?(f.type==='expense'?catColor(c,allCats):'#6BCB77'):'#fff'}}>{c}</button>)}</div></Field>
       <div className="flex gap-2"><input className="inp" value={newCat} onChange={e=>setNewCat(e.target.value)} placeholder="自訂新分類" maxLength={10} aria-label="自訂新分類"/><button type="button" className="btn bg-white shrink-0" onClick={addCat}>新增</button></div>
+      {f.type==='expense'&&<><Field label="付款方式"><div className="flex flex-wrap gap-2">{pays.map(p=><button type="button" key={p} onClick={()=>set('pay',p)} aria-pressed={f.pay===p} className="sticker px-3 py-1.5 text-sm font-bold min-h-[40px]" style={{background:f.pay===p?payColor(p,pays):'#fff'}}>{p}</button>)}</div></Field>
+      <div className="flex gap-2"><input className="inp" value={newPay} onChange={e=>setNewPay(e.target.value)} placeholder="其他付款方式，例如：Apple Pay" maxLength={12} aria-label="自訂付款方式"/><button type="button" className="btn bg-white shrink-0" onClick={addPay}>新增</button></div></>}
       <Field label="備註"><input className="inp" value={f.note} onChange={e=>set('note',e.target.value)} placeholder={f.split?'例如：11 月薪水（會自動加上第 1／2 筆）':'例如：深夜拉麵（不後悔）'} maxLength={40}/></Field>
       <button className="btn bg-sun w-full">{f.split?'兩筆一起記下來！':'記帳完成！'}</button>
     </form>
@@ -389,7 +413,7 @@ function Records({data,setData,ym,st,toast}){
       {list.length===0?<p className="py-10 text-center text-ink/60">這個月還沒有任何紀錄，帳本白到發光。</p>:
       <ul className="divide-y-2 divide-dashed divide-ink/20">{list.map(r=><li key={r.id} className="py-2.5 flex items-center gap-3">
         <span className="sticker px-2 py-0.5 text-xs font-bold shrink-0" style={{background:r.type==='income'?'#C9F2A6':catColor(r.category,allCats)}}>{r.category}</span>
-        <div className="flex-1 min-w-0"><p className="font-bold truncate">{r.note||(r.type==='income'?'收入':'支出')}</p><p className="text-xs text-ink/60">{r.date}{r.month&&<span className="ml-2 sticker !shadow-none !border-2 px-1.5 text-[11px] font-bold" style={{background:'#FFF1A8'}}>{shortDate(r.date)} 入帳・算在 {mLabel(r.month)}</span>}</p></div>
+        <div className="flex-1 min-w-0"><p className="font-bold truncate">{r.note||(r.type==='income'?'收入':'支出')}</p><p className="text-xs text-ink/60">{r.date}{r.pay&&<span className="ml-2 sticker !shadow-none !border-2 px-1.5 text-[11px] font-bold" style={{background:payColor(r.pay,pays)}}>{r.pay}</span>}{r.month&&<span className="ml-2 sticker !shadow-none !border-2 px-1.5 text-[11px] font-bold" style={{background:'#FFF1A8'}}>{shortDate(r.date)} 入帳・算在 {mLabel(r.month)}</span>}</p></div>
         <span className={`num text-lg ${r.type==='income'?'text-green-700':'text-red-600'}`}>{r.type==='income'?'+':'−'}{Math.round(r.amount).toLocaleString('zh-TW')}</span>
         <button className="btn bg-white !min-h-[36px] !px-2.5 !py-0 text-sm" aria-label={`刪除 ${r.note||r.category}`} onClick={()=>setData(d=>({...d,records:d.records.filter(x=>x.id!==r.id)}))}>✕</button>
       </li>)}</ul>}
@@ -399,41 +423,87 @@ function Records({data,setData,ym,st,toast}){
   </section>;
 }
 
-/* ========== 支出分析 ========== */
+/* ========== 支出分析（每月／每週） ========== */
+function BarRows({rows,total,colorOf}){
+  return <ul className="space-y-3">{rows.map(([name,v])=><li key={name}><div className="flex justify-between gap-2 text-sm font-bold"><span className="flex items-center gap-2"><i className="inline-block w-4 h-4 border-2 border-ink rounded" style={{background:colorOf(name)}}/>{name}</span><span className="num">{total?Math.round(v/total*100):0}%</span></div><Bar pct={total?v/total*100:0} color={colorOf(name)}/><p className="text-xs text-right num mt-0.5">{money(v)}</p></li>)}</ul>;
+}
 function Analysis({data,ym,st,toast}){
-  const allCats=data.categories.expense;
-  const items=Object.entries(st.byCat).map(([name,value])=>({name,value,color:catColor(name,allCats)})).sort((a,b)=>b.value-a.value);
-  const diag=diagnose(st);const top=[...st.exp].sort((a,b)=>b.amount-a.amount).slice(0,5);
+  const allCats=data.categories.expense,pays=data.payMethods||PAY_DEFAULTS;
+  const defWs=()=>ym===curMonth()?weekStart(todayStr()):weekStart(`${ym}-01`);
+  const[mode,setMode]=useState('month');const[ws,setWs]=useState(defWs);
+  useEffect(()=>{setWs(defWs())},[ym]);
+  const wst=useMemo(()=>weekStats(data,ws),[data,ws]);
+  const pwst=useMemo(()=>weekStats(data,addDays(ws,-7)),[data,ws]);
+  const isW=mode==='week',S=isW?wst:st,unit=isW?'本週':'本月';
+  const title=isW?`${ws.slice(0,4)} 年 ${weekLabel(ws)}`:monthLabel(ym);
+  const items=Object.entries(S.byCat).map(([name,value])=>({name,value,color:catColor(name,allCats)})).sort((a,b)=>b.value-a.value);
+  const diag=diagnose(S,unit);
+  if(isW&&pwst.expense>0&&S.expense>0){const diff=(S.expense-pwst.expense)/pwst.expense*100;diag.lines.push(diff>200?'上週幾乎沒花錢，這週一口氣全補回來了！':diff>5?`比上週多花了 ${Math.round(diff)}%，錢錢仔的眉頭皺了一下。`:diff<-5?`比上週少花 ${Math.round(-diff)}%，省錢功力又升級！`:'跟上週花得差不多，穩穩的很可以。')}
+  const top=[...S.exp].sort((a,b)=>b.amount-a.amount).slice(0,5);
+  const payRows=Object.entries(S.byPay).sort((a,b)=>b[1]-a[1]);
   const[preview,setPreview]=useState(null);const[busy,setBusy]=useState(false);
-  const exportPng=async()=>{setBusy(true);try{const r=await renderCard(ym,st,items,diag);setPreview(r);const res=await saveFile(`支出分析圖卡-${ym}.png`,r.blob);
+  const fname=isW?`每週分析圖卡-${ws}.png`:`支出分析圖卡-${ym}.png`;
+  const exportPng=async()=>{setBusy(true);try{const r=await renderCard(`${title} 支出分析`,isW?'週報':'月報',unit,S,items,diag);setPreview({...r,fname});const res=await saveFile(fname,r.blob);
     toast(res==='declined'?'你取消了下載，圖卡仍可在預覽視窗長按儲存':'圖卡已送出下載！若沒看到檔案，可在預覽圖上長按或右鍵儲存')}catch(e){toast('圖卡生成失敗，再試一次看看')}setBusy(false)};
-  const has=st.exp.length>0;
-  const exportBar=<div className="card p-4 flex flex-col sm:flex-row sm:items-center gap-4" style={{background:'#FFF1A8'}}>
-      <PieIcon/><div className="flex-1"><p className="text-lg font-bold">把這個月的圓餅圖帶走！</p><p className="text-sm">圓餅圖、各分類比例、花費排行和搞怪評語，整合成一張 PNG 圖卡下載。</p></div>
-      <button className="btn bg-bub text-lg !px-5" onClick={exportPng} disabled={busy||!has}>{busy?'圖卡繪製中…':has?'匯出圓餅圖卡（PNG）':'先記一筆支出才能匯出'}</button>
-    </div>;
-  if(!has)return <section className="space-y-5"><h2 className="text-2xl sm:text-3xl font-bold ondark">{monthLabel(ym)}支出分析</h2>{exportBar}<Empty title="本月還沒有支出可以分析" sub="先去「收支紀錄」記幾筆支出，或到「資料百寶箱」載入範例資料，錢錢仔就能畫圓餅圖幫你看診。"/></section>;
+  const has=S.exp.length>0;
+  // 本月各週：依實際消費日期，只算落在本月的天數
+  const monthWeeks=useMemo(()=>{const out=[];let w=weekStart(`${ym}-01`);while(w.slice(0,7)<=ym){const we=addDays(w,6);const v=sum(data.records.filter(r=>r.type==='expense'&&r.date>=w&&r.date<=we&&r.date.slice(0,7)===ym));out.push({w,v});w=addDays(w,7);if(out.length>6)break}return out},[data,ym]);
+  const maxW=Math.max(1,...monthWeeks.map(x=>x.v));
+  const maxD=Math.max(1,...wst.byDay.map(x=>x.exp));
+  const today=todayStr();
+  const header=<div className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-2xl sm:text-3xl font-bold ondark">{title}支出分析</h2>
+      <div className="flex gap-2" role="tablist" aria-label="分析週期">{[['month','每月'],['week','每週']].map(([k,l])=><button key={k} role="tab" aria-selected={mode===k} className={`btn ${mode===k?'bg-sun':'bg-white'}`} onClick={()=>setMode(k)}>{l}分析</button>)}</div>
+    </div>
+    {isW&&<div className="card p-3 flex flex-wrap items-center justify-between gap-2" style={{background:'#E3F0FF'}}>
+      <button className="btn bg-white !px-3" onClick={()=>setWs(addDays(ws,-7))}>◀ 上一週</button>
+      <div className="text-center"><p className="font-bold text-lg whitespace-nowrap">{weekLabel(ws)}</p><p className="text-xs">依實際入帳／消費日期計算{ws!==weekStart(today)&&<> ・<button className="underline" onClick={()=>setWs(weekStart(today))}>回到本週</button></>}</p></div>
+      <button className="btn bg-white !px-3" onClick={()=>setWs(addDays(ws,7))}>下一週 ▶</button>
+    </div>}
+    <div className="card p-4 flex flex-col sm:flex-row sm:items-center gap-4" style={{background:'#FFF1A8'}}>
+      <PieIcon/><div className="flex-1"><p className="text-lg font-bold">把{isW?'這一週':'這個月'}的圓餅圖帶走！</p><p className="text-sm">圓餅圖、各分類比例、花費排行和搞怪評語，整合成一張 PNG 圖卡下載。</p></div>
+      <button className="btn bg-bub text-lg !px-5" onClick={exportPng} disabled={busy||!has}>{busy?'圖卡繪製中…':has?`匯出${isW?'週報':''}圓餅圖卡（PNG）`:'先記一筆支出才能匯出'}</button>
+    </div>
+  </div>;
+  const weekChart=isW&&<div className="card p-5"><div className="flex flex-wrap justify-between items-end gap-2 mb-3"><h3 className="text-xl font-bold">每日花費</h3>
+      <p className="text-sm font-bold">上週 <span className="num">{money(pwst.expense)}</span> → 本週 <span className="num">{money(wst.expense)}</span></p></div>
+    <div className="grid grid-cols-7 gap-2 items-end h-48">{wst.byDay.map((d,i)=><div key={d.day} className="flex flex-col items-center justify-end h-full gap-1">
+      <span className="num text-[11px] sm:text-xs">{d.exp?Math.round(d.exp).toLocaleString('zh-TW'):''}</span>
+      <div className="w-full max-w-[56px] border-[3px] border-ink rounded-t-lg" style={{height:`${Math.max(d.exp?6:2,d.exp/maxD*100)}%`,background:d.exp===maxD&&d.exp?'#FF6B9D':'#4D96FF',minHeight:4}}/>
+      <span className={`text-sm font-bold ${d.day===today?'sticker px-1.5 bg-sun':''}`}>{WD[i]}</span><span className="text-[11px] text-ink/60">{shortDate(d.day)}</span></div>)}</div>
+    {wst.expense>0&&<p className="text-sm mt-3 font-bold">花最多的是星期{WD[wst.byDay.findIndex(d=>d.exp===maxD)]}（{money(maxD)}），平均每天 {money(wst.expense/7)}。</p>}
+  </div>;
+  const monthWeekCard=!isW&&<div className="card p-5"><h3 className="text-xl font-bold mb-1">本月各週支出</h3><p className="text-xs text-ink/60 mb-3">依實際消費日期；點一下可以看那一週的詳細分析。</p>
+    <ul className="space-y-2">{monthWeeks.map(({w,v})=><li key={w}><button className="w-full text-left flex items-center gap-3 rounded-xl hover:bg-sun/30 p-1" onClick={()=>{setWs(w);setMode('week')}}>
+      <span className="text-sm font-bold w-[118px] shrink-0">{shortDate(w)}～{shortDate(addDays(w,6))}</span><span className="flex-1"><Bar pct={v/maxW*100} color="#4D96FF"/></span><span className="num text-sm w-[84px] text-right">{Math.round(v).toLocaleString('zh-TW')}</span></button></li>)}</ul></div>;
+  if(!has)return <section className="space-y-5">{header}{weekChart}<Empty title={`${unit}還沒有支出可以分析`} sub="先去「收支紀錄」記幾筆支出，或到「資料百寶箱」載入範例資料，錢錢仔就能畫圓餅圖幫你看診。"/></section>;
   return <section className="space-y-5">
-    <h2 className="text-2xl sm:text-3xl font-bold ondark">{monthLabel(ym)}支出分析</h2>
-    {exportBar}
+    {header}
+    {weekChart}
     <div className="grid gap-5 md:grid-cols-2">
       <div className="card p-5 flex flex-col sm:flex-row items-center gap-5">
-        <div className="shrink-0"><Donut items={items} total={st.expense}/></div>
-        <ul className="w-full space-y-3">{items.map(it=><li key={it.name}><div className="flex justify-between gap-2 text-sm font-bold"><span className="flex items-center gap-2"><i className="inline-block w-4 h-4 border-2 border-ink rounded" style={{background:it.color}}/>{it.name}</span><span className="num">{Math.round(it.value/st.expense*100)}%</span></div><Bar pct={it.value/st.expense*100} color={it.color}/><p className="text-xs text-right num mt-0.5">{money(it.value)}</p></li>)}</ul>
+        <div className="shrink-0"><Donut items={items} total={S.expense}/></div>
+        <div className="w-full"><BarRows rows={items.map(i=>[i.name,i.value])} total={S.expense} colorOf={n=>catColor(n,allCats)}/></div>
       </div>
-      <div className="card p-5 bg-bub" style={{background:'#FF8FB5'}}>
+      <div className="card p-5" style={{background:'#FF8FB5'}}>
         <div className="flex items-start gap-3"><Coin size={70}/><div><p className="text-sm font-bold">錢錢仔消費診斷</p><p className="text-2xl font-bold">等級：{diag.rank}</p></div></div>
         <ul className="mt-3 space-y-2">{diag.lines.map((l,i)=><li key={i} className="sticker bg-white px-3 py-2 font-bold">{l}</li>)}</ul>
-        <div className="grid grid-cols-3 gap-2 mt-4 text-center">{[['收入',st.income],['支出',st.expense],['存款',st.saved]].map(([l,v])=><div key={l} className="sticker bg-white p-2"><p className="text-xs font-bold">{l}</p><p className="num text-sm sm:text-base">{Math.round(v).toLocaleString('zh-TW')}</p></div>)}</div>
+        <div className="grid grid-cols-3 gap-2 mt-4 text-center">{[['收入',S.income],['支出',S.expense],['存款',S.saved]].map(([l,v])=><div key={l} className="sticker bg-white p-2"><p className="text-xs font-bold">{unit}{l}</p><p className="num text-sm sm:text-base">{Math.round(v).toLocaleString('zh-TW')}</p></div>)}</div>
       </div>
     </div>
+    <div className="grid gap-5 md:grid-cols-2">
+      <div className="card p-5"><h3 className="text-xl font-bold mb-3">付款方式</h3><BarRows rows={payRows} total={S.expense} colorOf={p=>payColor(p,pays)}/></div>
+      {monthWeekCard||<div className="card p-5"><h3 className="text-xl font-bold mb-3">本週收入與存款</h3>
+        {S.inc.length+S.deps.length===0?<p className="text-ink/60">這週還沒有收入或存款紀錄。</p>:<ul className="space-y-2">{[...S.inc.map(r=>({id:r.id,date:r.date,t:r.note||r.category,v:r.amount,c:'#C9F2A6'})),...S.deps.map(x=>({id:x.id,date:x.date,t:`存入 ${(data.funds.find(f=>f.id===x.fundId)||{}).name||''}`,v:x.amount,c:'#A8DAFF'}))].sort((a,b)=>a.date.localeCompare(b.date)).map(x=><li key={x.id} className="flex items-center gap-3"><span className="sticker px-2 py-0.5 text-xs font-bold shrink-0" style={{background:x.c}}>{shortDate(x.date)}</span><span className="flex-1 truncate font-bold">{x.t}</span><span className="num">{money(x.v)}</span></li>)}</ul>}</div>}
+    </div>
     <div className="card p-5"><h3 className="text-xl font-bold mb-3">花費排行榜</h3>
-      <ol className="space-y-2">{top.map((t,i)=><li key={t.id} className="flex items-center gap-3"><span className="sticker num w-10 h-10 grid place-items-center shrink-0" style={{background:['#FFD23F','#fff','#FF9F1C','#fff','#fff'][i]}}>{i+1}</span><span className="sticker px-2 py-0.5 text-xs font-bold shrink-0" style={{background:catColor(t.category,allCats)}}>{t.category}</span><span className="flex-1 truncate font-bold">{t.note||t.category}</span><span className="text-xs text-ink/60 hidden sm:inline">{t.date}</span><span className="num">{money(t.amount)}</span></li>)}</ol>
+      <ol className="space-y-2">{top.map((t,i)=><li key={t.id} className="flex items-center gap-3"><span className="sticker num w-10 h-10 grid place-items-center shrink-0" style={{background:['#FFD23F','#fff','#FF9F1C','#fff','#fff'][i]}}>{i+1}</span><span className="sticker px-2 py-0.5 text-xs font-bold shrink-0" style={{background:catColor(t.category,allCats)}}>{t.category}</span><span className="flex-1 truncate font-bold">{t.note||t.category}</span>{t.pay&&<span className="text-xs hidden sm:inline">{t.pay}</span>}<span className="text-xs text-ink/60 hidden sm:inline">{t.date}</span><span className="num">{money(t.amount)}</span></li>)}</ol>
     </div>
     {preview&&<Modal title="分析圖卡預覽" onClose={()=>setPreview(null)}>
       <img src={preview.url} alt="支出分析圖卡" className="w-full border-[3px] border-ink rounded-xl"/>
       <p className="text-sm mt-3 text-ink/70">若下載沒有自動開始：手機請長按圖片儲存，電腦可右鍵「另存圖片」。</p>
-      <button className="btn bg-sun w-full mt-3" onClick={async()=>{const r=await saveFile(`支出分析圖卡-${ym}.png`,preview.blob);if(r==='declined')toast('已取消下載')}}>再下載一次</button>
+      <button className="btn bg-sun w-full mt-3" onClick={async()=>{const r=await saveFile(preview.fname,preview.blob);if(r==='declined')toast('已取消下載')}}>再下載一次</button>
     </Modal>}
   </section>;
 }
@@ -537,6 +607,9 @@ function DataPanel({data,setData,toast}){
       <h3 className="text-lg font-bold pt-2">支出分類</h3>
       <div className="flex flex-wrap gap-2">{data.categories.expense.map(c=><span key={c} className="sticker px-3 py-1 text-sm font-bold flex items-center gap-2" style={{background:catColor(c,data.categories.expense)}}>{c}{!BASE_COLORS[c]&&<button className="min-w-[24px] min-h-[24px]" aria-label={`移除分類 ${c}`} onClick={()=>setData(d=>({...d,categories:{...d.categories,expense:d.categories.expense.filter(x=>x!==c)}}))}>✕</button>}</span>)}</div>
       <p className="text-xs text-ink/60">移除分類不會刪除已記錄的支出；「美食／娛樂／必要支出」為固定主分類。</p>
+      <h3 className="text-lg font-bold pt-2">付款方式</h3>
+      <div className="flex flex-wrap gap-2">{(data.payMethods||PAY_DEFAULTS).map(p=><span key={p} className="sticker px-3 py-1 text-sm font-bold flex items-center gap-2" style={{background:payColor(p,data.payMethods||PAY_DEFAULTS)}}>{p}{(data.payMethods||[]).length>1&&<button className="min-w-[24px] min-h-[24px]" aria-label={`移除付款方式 ${p}`} onClick={()=>setData(d=>({...d,payMethods:(d.payMethods||PAY_DEFAULTS).filter(x=>x!==p)}))}>✕</button>}</span>)}</div>
+      <p className="text-xs text-ink/60">新增付款方式請到「收支紀錄」記支出時輸入；移除不影響已記錄的支出。</p>
     </div>
     <div className="card p-5 space-y-3"><h2 className="text-2xl font-bold">備份與還原</h2>
       <div className="flex flex-wrap gap-2"><button type="button" className="btn bg-sky" onClick={exportJson}>匯出 JSON 備份</button>
