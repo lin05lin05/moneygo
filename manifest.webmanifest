@@ -1,0 +1,16 @@
+{
+  "name": "錢錢闖關大冒險",
+  "short_name": "錢錢闖關",
+  "description": "把記帳變成闖關遊戲的理財與支出分析 App",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFF6DE",
+  "theme_color": "#FFD23F",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
