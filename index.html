@@ -76,13 +76,14 @@ const BASE_COLORS={'美食':'#FF6B6B','娛樂':'#4D96FF','必要支出':'#FFD23F
 const EXTRA=['#6BCB77','#C77DFF','#FF9F1C','#2EC4B6','#F15BB5','#9B5DE5','#00BBF9','#FEE440'];
 const BANK_COLORS=['#FFB4C8','#A8DAFF','#C9F2A6','#FFE08A','#D9C2FF','#FFCBA4'];
 
-const PAY_DEFAULTS=['現金','轉帳','LINE Pay','信用卡','街口支付','悠遊卡'];
+const PAY_DEFAULTS=['現金','轉帳','LINE Pay','信用卡'];
+const isCreditName=n=>/信用卡|卡債|credit/i.test(n);
 const PAY_COLORS={'現金':'#6BCB77','轉帳':'#4D96FF','LINE Pay':'#3DDC84','信用卡':'#C77DFF','街口支付':'#FF6B6B','悠遊卡':'#FFD23F','未填':'#e5e5e5'};
 function payColor(p,all){if(PAY_COLORS[p])return PAY_COLORS[p];const i=Math.max(0,all.filter(x=>!PAY_COLORS[x]).indexOf(p));return EXTRA[(i+3)%EXTRA.length]}
 const WALLET_COLORS=['#FFE08A','#A8DAFF','#C9F2A6','#FFB4C8','#D9C2FF','#FFCBA4','#B5F0E6'];
 const CURRENCIES=['TWD','USD','JPY','EUR','CNY','KRW'];
 const fmtCur=(n,c='TWD')=>c==='TWD'?money(n):`${c} ${Number(n||0).toLocaleString('zh-TW',{maximumFractionDigits:2})}`;
-function emptyData(){return{records:[],categories:{expense:['美食','娛樂','必要支出'],income:['薪水','打工','獎金','其他']},banks:[],funds:[],deposits:[],missions:{},payMethods:[...PAY_DEFAULTS],wallets:[],payWallet:{},transfers:[]}}
+function emptyData(){return{records:[],categories:{expense:['美食','娛樂','必要支出'],income:['薪水','打工','獎金','其他']},banks:[],funds:[],deposits:[],missions:{},payMethods:[...PAY_DEFAULTS],wallets:[],payWallet:{},transfers:[],mig2:true}}
 function normalize(d){
   const e=emptyData();if(!d||typeof d!=='object')return e;
   const cats=d.categories||{};
@@ -90,10 +91,11 @@ function normalize(d){
   ['美食','娛樂','必要支出'].forEach(c=>{if(!exp.includes(c))exp.unshift(c)});
   return{
     records:Array.isArray(d.records)?d.records.filter(r=>r&&r.date&&!isNaN(r.amount)).map(r=>({id:String(r.id||uid()),type:r.type==='income'?'income':'expense',date:String(r.date),amount:Number(r.amount),category:String(r.category||'其他'),note:String(r.note||''),...(r.type!=='income'&&r.pay?{pay:String(r.pay)}:{}),...(r.walletId?{walletId:String(r.walletId)}:{}),...(r.walletAmt!=null&&r.walletAmt!==''&&!isNaN(r.walletAmt)?{walletAmt:Number(r.walletAmt)}:{}),...(/^\d{4}-\d{2}$/.test(r.month||'')&&r.month!==String(r.date).slice(0,7)?{month:r.month}:{})})):[],
-    wallets:Array.isArray(d.wallets)?d.wallets.map((w,i)=>({id:String(w.id||uid()),name:String(w.name||'錢包'),currency:String(w.currency||'TWD'),start:Number(w.start)||0,color:w.color||WALLET_COLORS[i%WALLET_COLORS.length]})):[],
+    wallets:Array.isArray(d.wallets)?d.wallets.map((w,i)=>({id:String(w.id||uid()),name:String(w.name||'錢包'),currency:String(w.currency||'TWD'),start:Number(w.start)||0,color:w.color||WALLET_COLORS[i%WALLET_COLORS.length],type:w.type==='credit'?'credit':'normal',...(Number(w.limit)>0?{limit:Number(w.limit)}:{})})):[],
     payWallet:d.payWallet&&typeof d.payWallet==='object'?Object.fromEntries(Object.entries(d.payWallet).map(([k,v])=>[String(k),String(v)])):{},
     transfers:Array.isArray(d.transfers)?d.transfers.filter(t=>t&&t.from&&t.to&&!isNaN(t.amount)).map(t=>({id:String(t.id||uid()),date:String(t.date),from:String(t.from),to:String(t.to),amount:Number(t.amount),amountIn:Number(t.amountIn??t.amount),note:String(t.note||'')})):[],
-    payMethods:Array.isArray(d.payMethods)&&d.payMethods.length?d.payMethods.map(String):[...PAY_DEFAULTS],
+    payMethods:(()=>{let p=Array.isArray(d.payMethods)&&d.payMethods.length?d.payMethods.map(String):[...PAY_DEFAULTS];if(!d.mig2){const used=new Set((d.records||[]).map(r=>r.pay));p=p.filter(x=>!['街口支付','悠遊卡'].includes(x)||used.has(x))}return p})(),
+    mig2:true,
     categories:{expense:exp,income:Array.isArray(cats.income)?cats.income.map(String):e.categories.income},
     banks:Array.isArray(d.banks)?d.banks.map((b,i)=>({id:String(b.id||uid()),name:String(b.name||'無名銀行'),color:b.color||BANK_COLORS[i%BANK_COLORS.length]})):[],
     funds:Array.isArray(d.funds)?d.funds.map(f=>({id:String(f.id||uid()),bankId:String(f.bankId),name:String(f.name||'備用金')})):[],
@@ -120,14 +122,14 @@ function sampleData(){
     R('expense',P,1,12000,'必要支出','房租'),R('expense',P,5,1280,'必要支出','交通月票'),R('expense',P,9,2350,'美食','生日大餐'),
     R('expense',P,14,780,'美食','手搖飲集點'),R('expense',P,17,1500,'娛樂','演唱會周邊'),R('expense',P,22,650,'娛樂','桌遊店'),R('expense',P,25,390,'寵物','貓罐頭'),
   ];
-  const PAYS={'房租':'轉帳','電話費':'信用卡','交通月票':'信用卡','水電瓦斯':'轉帳','遊戲課金（手滑）':'信用卡','演唱會周邊':'信用卡','電影＋爆米花':'LINE Pay','KTV 唱到破音':'LINE Pay','生日大餐':'信用卡','麻辣火鍋聚餐':'LINE Pay','韓式炸雞配啤酒':'街口支付','珍奶半糖少冰':'悠遊卡','手搖飲集點':'LINE Pay'};
+  const PAYS={'房租':'轉帳','電話費':'信用卡','交通月票':'信用卡','水電瓦斯':'轉帳','遊戲課金（手滑）':'信用卡','演唱會周邊':'信用卡','電影＋爆米花':'LINE Pay','KTV 唱到破音':'LINE Pay','生日大餐':'信用卡','麻辣火鍋聚餐':'LINE Pay','韓式炸雞配啤酒':'LINE Pay','珍奶半糖少冰':'現金','手搖飲集點':'LINE Pay'};
   records.forEach(r=>{if(r.type==='expense')r.pay=PAYS[r.note]||'現金'});
-  const W=(name,currency,start,i)=>({id:uid(),name,currency,start,color:WALLET_COLORS[i]});
-  const wCash=W('現金','TWD',2000,0),wBank=W('中信','TWD',30000,1),wUsd=W('中信美金','USD',200,2),wLine=W('LINE Pay','TWD',300,3),wEasy=W('悠遊卡','TWD',150,4);
-  const payWallet={'現金':wCash.id,'轉帳':wBank.id,'LINE Pay':wLine.id,'信用卡':wBank.id,'街口支付':wBank.id,'悠遊卡':wEasy.id};
+  const W=(name,currency,start,i,extra={})=>({id:uid(),name,currency,start,color:WALLET_COLORS[i],type:'normal',...extra});
+  const wCash=W('現金','TWD',2000,0),wBank=W('中信','TWD',30000,1),wUsd=W('中信美金','USD',200,2),wLine=W('LINE Pay','TWD',300,3),wCard=W('信用卡','TWD',0,5,{type:'credit',limit:50000});
+  const payWallet={'現金':wCash.id,'轉帳':wBank.id,'LINE Pay':wLine.id,'信用卡':wCard.id};
   records.forEach(r=>{r.walletId=r.type==='expense'?payWallet[r.pay]:(r.category==='打工'?wCash.id:wBank.id)});
   const T=(ym,day,from,to,amount,amountIn,note)=>({id:uid(),date:d(ym,day),from:from.id,to:to.id,amount,amountIn:amountIn??amount,note});
-  const transfers=[T(P,1,wBank,wCash,3000,null,'ATM 領錢'),T(P,15,wBank,wLine,1500,null,'LINE Pay 儲值'),T(C,3,wBank,wCash,2000,null,'ATM 領錢'),T(C,4,wBank,wLine,1500,null,'LINE Pay 儲值'),T(C,7,wBank,wEasy,500,null,'悠遊卡加值'),T(C,12,wBank,wUsd,3200,100,'換美金')];
+  const transfers=[T(P,1,wBank,wCash,3000,null,'ATM 領錢'),T(P,15,wBank,wLine,1500,null,'LINE Pay 儲值'),T(C,3,wBank,wCash,2000,null,'ATM 領錢'),T(C,4,wBank,wLine,1500,null,'LINE Pay 儲值'),T(C,10,wBank,wCard,5130,null,'繳上月卡費'),T(C,12,wBank,wUsd,3200,100,'換美金')];
   const b1={id:uid(),name:'小豬銀行',color:BANK_COLORS[0]},b2={id:uid(),name:'鯨魚銀行',color:BANK_COLORS[1]};
   const f1={id:uid(),bankId:b1.id,name:'備用金'},f2={id:uid(),bankId:b1.id,name:'緊急備用金'},f3={id:uid(),bankId:b2.id,name:'投資'},f4={id:uid(),bankId:b2.id,name:'美金'};
   const D=(f,ym,day,amount,note)=>({id:uid(),bankId:f.bankId,fundId:f.id,amount,date:d(ym,day),note,walletId:wBank.id});
@@ -138,7 +140,7 @@ function sampleData(){
     [P]:[M('income','收入達到 NT$ 44,000',44000,'all',{celebrated:true}),M('expense','「娛樂」不超過 NT$ 2,500',2500,'娛樂',{celebrated:true}),M('saving','存進 NT$ 8,000',8000,'all',{celebrated:true})]
   };
   const e=emptyData();
-  return{...e,records,categories:{expense:[...e.categories.expense,'寵物'],income:e.categories.income},banks:[b1,b2],funds:[f1,f2,f3,f4],deposits,missions,wallets:[wCash,wBank,wUsd,wLine,wEasy],payWallet,transfers};
+  return{...e,records,categories:{expense:[...e.categories.expense,'寵物'],income:e.categories.income},banks:[b1,b2],funds:[f1,f2,f3,f4],deposits,missions,wallets:[wCash,wBank,wUsd,wLine,wCard],mig2:true,payWallet,transfers};
 }
 
 /* ========== 計算 ========== */
@@ -163,8 +165,9 @@ function walletFlow(data,w,from='',to='9999'){
   const recs=data.records.filter(r=>r.walletId===w.id&&inR(r.date));
   const inc=sum(recs.filter(r=>r.type==='income'),amt),exp=sum(recs.filter(r=>r.type==='expense'),amt);
   const tout=sum(data.transfers.filter(t=>t.from===w.id&&inR(t.date))),tin=sum(data.transfers.filter(t=>t.to===w.id&&inR(t.date)),t=>t.amountIn);
-  const dep=sum(data.deposits.filter(x=>x.walletId===w.id&&inR(x.date)));
-  return{inflow:inc+tin,outflow:exp+tout+dep,net:inc+tin-exp-tout-dep};
+  const deps=data.deposits.filter(x=>x.walletId===w.id&&inR(x.date));
+  const depOut=sum(deps.filter(x=>x.amount>0)),depBack=-sum(deps.filter(x=>x.amount<0));
+  return{inflow:inc+tin+depBack,outflow:exp+tout+depOut,net:inc+tin+depBack-exp-tout-depOut};
 }
 const walletBalance=(data,w)=>w.start+walletFlow(data,w).net;
 // 每週分析：依「實際入帳／消費日期」計算，週一到週日
@@ -542,58 +545,109 @@ function Analysis({data,ym,st,toast}){
 }
 
 /* ========== 錢包（起始金額、付款方式對應、互轉） ========== */
-const WALLET_PRESETS=['現金','LINE Pay','街口支付','悠遊卡','中信','中信美金','國泰','台新','玉山','郵局'];
+const WALLET_PRESETS=['現金','LINE Pay','信用卡','中信','中信美金','中信信用卡','國泰','台新','玉山','郵局'];
+const SWATCHES=['#FFE08A','#A8DAFF','#C9F2A6','#FFB4C8','#D9C2FF','#FFCBA4','#B5F0E6','#FF9F9F','#9FE2FF','#E2E2E2'];
+function CurrencyPicker({value,onChange}){
+  const known=CURRENCIES.includes(value);const[other,setOther]=useState(!known);
+  return <div className="space-y-2"><select className="inp" value={other?'__o':value} onChange={e=>{if(e.target.value==='__o'){setOther(true);onChange('')}else{setOther(false);onChange(e.target.value)}}}>
+    {CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}<option value="__o">其他（自己填）</option></select>
+    {other&&<input className="inp" value={value} onChange={e=>onChange(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6))} placeholder="例如 HKD、THB、BTC" aria-label="自訂幣別"/>}</div>;
+}
+function ColorPicker({value,onChange}){
+  return <div className="flex flex-wrap gap-2 items-center">{SWATCHES.map(c=><button type="button" key={c} aria-label={`顏色 ${c}`} aria-pressed={value===c} onClick={()=>onChange(c)} className="w-9 h-9 rounded-full border-[3px] border-ink" style={{background:c,boxShadow:value===c?'0 0 0 3px #fff,0 0 0 6px #16121f':'none'}}/>)}
+    <label className="w-9 h-9 rounded-full border-[3px] border-ink overflow-hidden cursor-pointer relative grid place-items-center text-xs font-bold" style={{background:SWATCHES.includes(value)?'conic-gradient(#FF6B6B,#FFD23F,#6BCB77,#4D96FF,#C77DFF,#FF6B6B)':value}} title="自選顏色">
+      <input type="color" className="absolute inset-0 opacity-0 cursor-pointer" value={value} onChange={e=>onChange(e.target.value)} aria-label="自選顏色"/></label></div>;
+}
 function Wallets({data,setData,ym,toast}){
   const wallets=data.wallets||[],pw=data.payWallet||{},pays=data.payMethods||PAY_DEFAULTS,transfers=data.transfers||[];
   const defDate=()=>ym===curMonth()?todayStr():`${ym}-01`;
-  const[nw,setNw]=useState({name:'',currency:'TWD',start:''});
+  const blankNw=()=>({pick:'',custom:'',currency:'TWD',start:'',credit:false,limit:'',color:SWATCHES[(data.wallets||[]).length%SWATCHES.length]});
+  const[nw,setNw]=useState(blankNw);const[newPay,setNewPay]=useState({name:'',wallet:''});
+  const freePresets=WALLET_PRESETS.filter(x=>!wallets.some(w=>w.name===x));
+  const nwName=(nw.pick==='__custom'?nw.custom:nw.pick).trim();
+  const guessCur=n=>/美金|美元|USD/i.test(n)?'USD':/日幣|日圓|JPY/i.test(n)?'JPY':/歐元|EUR/i.test(n)?'EUR':/人民幣|CNY/i.test(n)?'CNY':/韓元|KRW/i.test(n)?'KRW':null;
   const[tf,setTf]=useState({from:'',to:'',amount:'',amountIn:'',date:defDate(),note:''});
   const[edit,setEdit]=useState(null);
-  useEffect(()=>{setTf(p=>({...p,from:wallets.some(w=>w.id===p.from)?p.from:(wallets[0]||{}).id||'',to:wallets.some(w=>w.id===p.to)?p.to:(wallets[1]||wallets[0]||{}).id||''}))},[wallets]);
+  // 互轉的端點：w:錢包id 或 f:儲蓄項目id
+  const funds=data.funds||[],banks=data.banks||[];
+  const fundLabel=f=>{const b=banks.find(x=>x.id===f.bankId);return `${b?b.name:'？'}－${f.name}`};
+  const fundBal=id=>sum(data.deposits.filter(x=>x.fundId===id));
+  const valid=v=>v&&(v.startsWith('w:')?wallets.some(w=>'w:'+w.id===v):funds.some(f=>'f:'+f.id===v));
+  useEffect(()=>{setTf(p=>({...p,from:valid(p.from)?p.from:(wallets[0]?'w:'+wallets[0].id:''),to:valid(p.to)?p.to:(funds[0]?'f:'+funds[0].id:wallets[1]?'w:'+wallets[1].id:'')}))},[wallets,funds]);
   useEffect(()=>{setTf(p=>({...p,date:p.date.slice(0,7)===ym?p.date:defDate()}))},[ym]);
   const W=id=>wallets.find(w=>w.id===id);
   const mStart=`${ym}-01`,mEnd=`${ym}-31`;
-  const addWallet=(name,currency='TWD',start=0)=>{name=name.trim();if(!name)return false;if(wallets.some(w=>w.name===name)){toast(`已經有「${name}」錢包了`);return false}
-    setData(d=>{const ws=d.wallets||[];const w={id:uid(),name,currency,start:Number(start)||0,color:WALLET_COLORS[ws.length%WALLET_COLORS.length]};const map={...(d.payWallet||{})};
-      (d.payMethods||PAY_DEFAULTS).forEach(p=>{if(p===name&&!map[p])map[p]=w.id});return{...d,wallets:[...ws,w],payWallet:map}});return true};
-  const submitNew=e=>{e.preventDefault();if(addWallet(nw.name,nw.currency,nw.start)){toast(`「${nw.name.trim()}」錢包建立好了！`);setNw({name:'',currency:'TWD',start:''})}};
-  const quick=()=>{let n=0;[['現金'],['LINE Pay'],['悠遊卡']].forEach(([x])=>{if(!wallets.some(w=>w.name===x)){addWallet(x);n++}});toast(n?`建立了 ${n} 個常用錢包，記得填起始金額`:'常用錢包都已經有了')};
+  const addWallet=(name,currency='TWD',start=0,color,credit=isCreditName(name),limit=0)=>{name=name.trim();if(!name)return false;if(wallets.some(w=>w.name===name)){toast(`已經有「${name}」錢包了`);return false}
+    setData(d=>{const ws=d.wallets||[];const w={id:uid(),name,currency:currency||'TWD',start:Number(start)||0,color:color||WALLET_COLORS[ws.length%WALLET_COLORS.length],type:credit?'credit':'normal',...(Number(limit)>0?{limit:Number(limit)}:{})};const map={...(d.payWallet||{})};
+      (d.payMethods||PAY_DEFAULTS).forEach(p=>{if((p===name&&!map[p])||(credit&&p==='信用卡'&&!(d.wallets||[]).some(x=>x.id===map[p]&&x.type==='credit')))map[p]=w.id});return{...d,wallets:[...ws,w],payWallet:map}});return true};
+  const submitNew=e=>{e.preventDefault();if(!nwName){toast('先選或輸入錢包名稱');return}if(!nw.currency){toast('幣別還沒填喔');return}if(addWallet(nwName,nw.currency,nw.credit?-Math.abs(Number(nw.start)||0):nw.start,nw.color,nw.credit,nw.limit)){toast(`「${nwName}」錢包建立好了！`);setNw({...blankNw(),color:SWATCHES[(wallets.length+1)%SWATCHES.length]})}};
+  const addPayMethod=e=>{e.preventDefault();const p=newPay.name.trim();if(!p)return;if(pays.includes(p)){toast(`已經有「${p}」了`);return}
+    setData(d=>({...d,payMethods:[...(d.payMethods||PAY_DEFAULTS),p],payWallet:newPay.wallet?{...(d.payWallet||{}),[p]:newPay.wallet}:(d.payWallet||{})}));setNewPay({name:'',wallet:''});toast(`付款方式「${p}」新增完成`)};
+  const quick=()=>{let n=0;[['現金'],['LINE Pay'],['信用卡']].forEach(([x])=>{if(!wallets.some(w=>w.name===x)){addWallet(x);n++}});toast(n?`建立了 ${n} 個常用錢包，記得填起始金額`:'常用錢包都已經有了')};
   const delWallet=id=>setData(d=>({...d,wallets:d.wallets.filter(w=>w.id!==id),payWallet:Object.fromEntries(Object.entries(d.payWallet||{}).filter(([,v])=>v!==id)),transfers:(d.transfers||[]).filter(t=>t.from!==id&&t.to!==id),records:d.records.map(r=>r.walletId===id?(({walletId,walletAmt,...rest})=>rest)(r):r),deposits:d.deposits.map(x=>x.walletId===id?(({walletId,...rest})=>rest)(x):x)}));
-  const saveEdit=e=>{e.preventDefault();setData(d=>({...d,wallets:d.wallets.map(w=>w.id===edit.id?{...w,name:edit.name.trim()||w.name,start:Number(edit.start)||0,currency:edit.currency}:w)}));setEdit(null);toast('錢包設定更新了')};
-  const fw=W(tf.from),tw=W(tf.to),cross=fw&&tw&&fw.currency!==tw.currency;
-  const submitTf=e=>{e.preventDefault();const a=Number(tf.amount);if(!fw||!tw||fw.id===tw.id){toast('轉出和轉入要選不同的錢包');return}if(!(a>0))return;
-    const ai=cross?Number(tf.amountIn):a;if(!(ai>0)){toast(`請填轉入的 ${tw.currency} 金額`);return}
-    setData(d=>({...d,transfers:[...(d.transfers||[]),{id:uid(),date:tf.date,from:fw.id,to:tw.id,amount:a,amountIn:ai,note:tf.note.trim()}]}));
-    setTf(p=>({...p,amount:'',amountIn:'',note:''}));toast(`咻～ ${fmtCur(a,fw.currency)} 從「${fw.name}」飛到「${tw.name}」`)};
-  const twdTotal=sum(wallets.filter(w=>w.currency==='TWD'),w=>walletBalance(data,w));
+  const saveEdit=e=>{e.preventDefault();setData(d=>({...d,wallets:d.wallets.map(w=>w.id===edit.id?{...w,name:edit.name.trim()||w.name,start:Number(edit.start)||0,currency:edit.currency||w.currency,color:edit.color||w.color,type:edit.credit?'credit':'normal',start:edit.credit?-Math.abs(Number(edit.start)||0):(Number(edit.start)||0),...(edit.credit&&Number(edit.limit)>0?{limit:Number(edit.limit)}:{limit:undefined})}:w)}));setEdit(null);toast('錢包設定更新了')};
+  const end=v=>{if(!v)return null;const id=v.slice(2);if(v.startsWith('w:')){const w=W(id);return w&&{kind:'w',id,name:w.name,currency:w.currency}}const f=funds.find(x=>x.id===id);return f&&{kind:'f',id,name:fundLabel(f),currency:'TWD',bankId:f.bankId}};
+  const fe=end(tf.from),te=end(tf.to);
+  const fw=fe&&fe.kind==='w'?W(fe.id):null,tw=te&&te.kind==='w'?W(te.id):null;
+  const cross=fw&&tw&&fw.currency!==tw.currency;
+  const touchesFund=(fe&&fe.kind==='f')||(te&&te.kind==='f');
+  const fxBlock=touchesFund&&((fw&&fw.currency!=='TWD')||(tw&&tw.currency!=='TWD'));
+  const submitTf=e=>{e.preventDefault();const a=Number(tf.amount);if(!fe||!te||tf.from===tf.to){toast('轉出和轉入要選不同的地方');return}if(!(a>0))return;
+    if(fxBlock){toast('儲蓄銀行以台幣計算，外幣請先轉到台幣錢包');return}
+    const note=tf.note.trim();
+    if(fe.kind==='w'&&te.kind==='w'){const ai=cross?Number(tf.amountIn):a;if(!(ai>0)){toast(`請填轉入的 ${te.currency} 金額`);return}
+      setData(d=>({...d,transfers:[...(d.transfers||[]),{id:uid(),date:tf.date,from:fe.id,to:te.id,amount:a,amountIn:ai,note}]}))}
+    else{const dep=(f,amount,walletId,n)=>({id:uid(),bankId:f.bankId,fundId:f.id,amount,date:tf.date,note:n,...(walletId?{walletId}:{})});
+      setData(d=>{const add=[];
+        if(fe.kind==='w'&&te.kind==='f')add.push(dep(te,a,fe.id,note||`從${fe.name}轉入`));
+        else if(fe.kind==='f'&&te.kind==='w')add.push(dep(fe,-a,te.id,note||`提領到${te.name}`));
+        else{add.push(dep(fe,-a,null,note||`轉到${te.name}`));add.push(dep(te,a,null,note||`從${fe.name}轉入`))}
+        return{...d,deposits:[...d.deposits,...add]}})}
+    setTf(p=>({...p,amount:'',amountIn:'',note:''}));toast(`咻～ ${fmtCur(a,fe.currency)} 從「${fe.name}」飛到「${te.name}」`)};
+  const EndSelect=({value,onChange,label})=><Field label={label}><select className="inp" value={value} onChange={e=>onChange(e.target.value)}>
+    <optgroup label="錢包">{wallets.map(w=><option key={w.id} value={'w:'+w.id}>{w.name}{w.currency!=='TWD'?`（${w.currency}）`:''}</option>)}</optgroup>
+    {funds.length>0&&<optgroup label="儲蓄銀行">{funds.map(f=><option key={f.id} value={'f:'+f.id}>{fundLabel(f)}</option>)}</optgroup>}</select></Field>;
+  const twdW=wallets.filter(w=>w.currency==='TWD');const assets=sum(twdW.filter(w=>w.type!=='credit'),w=>walletBalance(data,w)),debt=sum(twdW.filter(w=>w.type==='credit'),w=>Math.min(0,walletBalance(data,w)));const twdTotal=assets+debt;
   const foreign=wallets.filter(w=>w.currency!=='TWD');
-  const monthT=transfers.filter(t=>t.date.slice(0,7)===ym).sort((a,b)=>b.date.localeCompare(a.date));
+  const monthT=[...transfers.filter(t=>t.date.slice(0,7)===ym).map(t=>{const a=W(t.from),b=W(t.to);return{key:'t'+t.id,id:t.id,kind:'t',date:t.date,from:a?a.name:'（已刪除）',to:b?b.name:'（已刪除）',note:t.note,amt:a?fmtCur(t.amount,a.currency):t.amount,amt2:a&&b&&a.currency!==b.currency?fmtCur(t.amountIn,b.currency):''}}),
+    ...data.deposits.filter(x=>x.walletId&&x.date.slice(0,7)===ym).map(x=>{const w=W(x.walletId),f=funds.find(y=>y.id===x.fundId),wn=w?w.name:'（已刪除）',fn=f?fundLabel(f):'（已刪除）';return{key:'d'+x.id,id:x.id,kind:'d',date:x.date,from:x.amount>=0?wn:fn,to:x.amount>=0?fn:wn,note:x.note,amt:money(Math.abs(x.amount)),amt2:'',tag:x.amount>=0?'存入儲蓄':'從儲蓄提領'}})].sort((a,b)=>b.date.localeCompare(a.date));
   return <section className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-3"><div className="ondark"><h2 className="text-2xl sm:text-3xl font-bold">我的錢包</h2><p className="opacity-80 text-sm">記支出會依付款方式自動扣對應錢包，收入可選擇入帳錢包。</p></div>
-      <p className="sticker bg-sun px-4 py-2 font-bold">台幣錢包合計 <span className="num text-xl">{money(twdTotal)}</span>{foreign.map(w=><span key={w.id} className="num ml-3">{fmtCur(walletBalance(data,w),w.currency)}</span>)}</p></div>
-    {wallets.length===0?<Empty title="還沒有任何錢包" sub="先建立起始錢包（例如：現金、中信、中信美金、LINE Pay），填上現在裡面有多少錢，之後記帳就會自動加減。"><button className="btn bg-sun" onClick={quick}>一鍵建立：現金、LINE Pay、悠遊卡</button></Empty>:
+      <p className="sticker bg-sun px-4 py-2 font-bold">台幣淨額 <span className="num text-xl">{money(twdTotal)}</span>{debt<0&&<span className="text-xs ml-2">（資產 {money(assets)}・卡債 <span className="text-red-600">{money(debt)}</span>）</span>}{foreign.map(w=><span key={w.id} className="num ml-3">{fmtCur(walletBalance(data,w),w.currency)}</span>)}</p></div>
+    {wallets.length===0?<Empty title="還沒有任何錢包" sub="先建立起始錢包（例如：現金、中信、中信美金、LINE Pay），填上現在裡面有多少錢，之後記帳就會自動加減。"><button className="btn bg-sun" onClick={quick}>一鍵建立：現金、LINE Pay、信用卡</button></Empty>:
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{wallets.map((w,i)=>{const bal=walletBalance(data,w),fl=walletFlow(data,w,mStart,mEnd);return <article key={w.id} className="card overflow-hidden" style={{transform:`rotate(${[-.6,.5,-.3][i%3]}deg)`}}>
       <div className="p-4 border-b-[3px] border-ink" style={{background:w.color}}>
-        <div className="flex justify-between items-start gap-2"><div><h3 className="text-xl font-bold">{w.name}</h3>{w.currency!=='TWD'&&<span className="sticker !shadow-none bg-white px-2 text-xs font-bold">{w.currency}</span>}</div>
-          <div className="flex gap-1.5"><button className="btn bg-white !min-h-[34px] !px-2.5 !py-0 text-sm" onClick={()=>setEdit({...w,start:String(w.start)})}>編輯</button><ConfirmBtn className="!min-h-[34px] !px-2.5 !py-0 text-sm" ask={`要刪除「${w.name}」錢包嗎？相關的轉帳紀錄會一起刪除，收支紀錄會保留但不再計入錢包。`} okText="刪除錢包" onConfirm={()=>delWallet(w.id)}>刪除</ConfirmBtn></div></div>
+        <div className="flex justify-between items-start gap-2"><div><h3 className="text-xl font-bold">{w.name}</h3>{w.type==='credit'&&<span className="sticker !shadow-none bg-white px-2 text-xs font-bold mr-1">信用卡</span>}{w.currency!=='TWD'&&<span className="sticker !shadow-none bg-white px-2 text-xs font-bold">{w.currency}</span>}</div>
+          <div className="flex gap-1.5"><button className="btn bg-white !min-h-[34px] !px-2.5 !py-0 text-sm" onClick={()=>setEdit({...w,credit:w.type==='credit',start:String(w.type==='credit'?Math.abs(w.start):w.start),limit:w.limit?String(w.limit):''})}>編輯</button><ConfirmBtn className="!min-h-[34px] !px-2.5 !py-0 text-sm" ask={`要刪除「${w.name}」錢包嗎？相關的轉帳紀錄會一起刪除，收支紀錄會保留但不再計入錢包。`} okText="刪除錢包" onConfirm={()=>delWallet(w.id)}>刪除</ConfirmBtn></div></div>
+        {w.type==='credit'?<>
+          <p className="text-xs font-bold mt-2">{bal<0?'目前欠款（待繳）':bal>0?'溢繳金額':'目前沒有欠款'}</p>
+          <p className={`num text-3xl ${bal<0?'text-red-600':''}`}>{bal<0?'−':''}{fmtCur(Math.abs(bal),w.currency)}</p>
+          {w.limit>0&&<div className="mt-2"><Bar pct={Math.max(0,-bal)/w.limit*100} color={-bal/w.limit>.8?'#FF4D4D':'#FF9F1C'}/><p className="text-xs mt-1">已用額度 <span className="num">{Math.round(Math.max(0,-bal)/w.limit*100)}%</span>・剩餘 <span className="num">{money(w.limit+Math.min(0,bal))}</span></p></div>}
+          {bal<0&&<p className="text-xs font-bold mt-1">繳卡費：在下方從銀行錢包「轉帳」到這張卡。</p>}
+        </>:<>
         <p className={`num text-3xl mt-2 ${bal<0?'text-red-600':''}`}>{fmtCur(bal,w.currency)}</p>
-        {bal<0&&<p className="text-xs font-bold text-red-700">餘額變負的了！是不是忘了記轉入？</p>}
+        {bal<0&&<p className="text-xs font-bold text-red-700">餘額變負的了！是不是忘了記轉入？</p>}</>}
       </div>
       <dl className="p-4 grid grid-cols-3 gap-2 text-center text-xs">
-        <div><dt className="font-bold">起始</dt><dd className="num text-sm">{fmtCur(w.start,w.currency).replace('NT$ ','')}</dd></div>
+        <div><dt className="font-bold">{w.type==='credit'?'起始欠款':'起始'}</dt><dd className="num text-sm">{w.type==='credit'?Math.abs(w.start).toLocaleString('zh-TW'):fmtCur(w.start,w.currency).replace('NT$ ','')}</dd></div>
         <div><dt className="font-bold">{mLabel(ym)}流入</dt><dd className="num text-sm text-green-700">+{Math.round(fl.inflow*100)/100}</dd></div>
         <div><dt className="font-bold">{mLabel(ym)}流出</dt><dd className="num text-sm text-red-600">−{Math.round(fl.outflow*100)/100}</dd></div>
       </dl>
       <p className="px-4 pb-3 text-xs">{pays.filter(p=>pw[p]===w.id).length?<>付款方式：{pays.filter(p=>pw[p]===w.id).join('、')}</>:'尚未綁定付款方式'}</p>
     </article>})}</div>}
     <div className="grid gap-5 lg:grid-cols-3">
-      <form onSubmit={submitTf} className="card p-5 space-y-3" style={{background:'#E3F0FF'}}><h3 className="text-xl font-bold">錢包互轉</h3>
-        {wallets.length<2?<p className="text-sm">至少要有兩個錢包才能互轉喔。</p>:<>
-        <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-end">
-          <Field label="從"><select className="inp" value={tf.from} onChange={e=>setTf(p=>({...p,from:e.target.value,amountIn:''}))}>{wallets.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+      <form onSubmit={submitTf} className="card p-5 space-y-3" style={{background:'#E3F0FF'}}><h3 className="text-xl font-bold">轉帳／存進儲蓄</h3>
+        <p className="text-xs -mt-1">錢包之間、錢包↔儲蓄銀行、儲蓄項目之間都能轉。</p>
+        {wallets.length+funds.length<2?<p className="text-sm">至少要有兩個錢包（或一個錢包加一個儲蓄項目）才能轉喔。</p>:<>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 items-end">
+          {EndSelect({label:"從",value:tf.from,onChange:v=>setTf(p=>({...p,from:v,amountIn:''}))})}
           <button type="button" className="btn bg-white !px-2 mb-0" aria-label="交換轉出與轉入" onClick={()=>setTf(p=>({...p,from:p.to,to:p.from,amountIn:''}))}>⇄</button>
-          <Field label="到"><select className="inp" value={tf.to} onChange={e=>setTf(p=>({...p,to:e.target.value,amountIn:''}))}>{wallets.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+          {EndSelect({label:"到",value:tf.to,onChange:v=>setTf(p=>({...p,to:v,amountIn:''}))})}
         </div>
+        {fe&&<p className="text-xs font-bold">「{fe.name}」目前有 {fe.kind==='w'?fmtCur(walletBalance(data,W(fe.id)),fe.currency):money(fundBal(fe.id))}</p>}
+        {te&&te.kind==='f'&&fe&&fe.kind==='w'&&<p className="sticker px-3 py-1.5 text-xs font-bold" style={{background:'#C9F2A6'}}>會記成一筆「{te.name}」存款，並從「{fe.name}」扣錢，也會算進存錢任務。</p>}
+        {fe&&fe.kind==='f'&&te&&te.kind==='w'&&<p className="sticker px-3 py-1.5 text-xs font-bold" style={{background:'#FFE08A'}}>會記成從「{fe.name}」提領，錢回到「{te.name}」。</p>}
+        {fxBlock&&<p className="text-xs font-bold text-red-700">儲蓄銀行以台幣計算，外幣錢包請先換成台幣再存。</p>}
         <div className="grid grid-cols-2 gap-3"><Field label={`轉出金額${fw&&fw.currency!=='TWD'?`（${fw.currency}）`:''}`}><input className="inp" type="number" inputMode="decimal" min="0" step="any" value={tf.amount} onChange={e=>setTf(p=>({...p,amount:e.target.value}))} required/></Field>
           <Field label="日期"><input className="inp" type="date" value={tf.date} onChange={e=>setTf(p=>({...p,date:e.target.value}))} required/></Field></div>
         {cross&&<Field label={`轉入金額（${tw.currency}）`}><input className="inp" type="number" inputMode="decimal" min="0" step="any" value={tf.amountIn} onChange={e=>setTf(p=>({...p,amountIn:e.target.value}))} placeholder="換匯後實際拿到的金額" required/></Field>}
@@ -605,28 +659,41 @@ function Wallets({data,setData,ym,toast}){
         {wallets.length===0?<p className="text-sm">建立錢包後就能設定。</p>:<ul className="space-y-2">{pays.map(p=><li key={p} className="flex items-center gap-2"><span className="sticker px-2 py-1 text-sm font-bold w-[96px] shrink-0 text-center" style={{background:payColor(p,pays)}}>{p}</span><span aria-hidden="true">→</span>
           <select className="inp !min-h-[40px] !py-1" aria-label={`${p} 扣款錢包`} value={pw[p]||''} onChange={e=>{const v=e.target.value;setData(d=>{const m={...(d.payWallet||{})};if(v)m[p]=v;else delete m[p];return{...d,payWallet:m}})}}><option value="">不扣錢包</option>{wallets.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></li>)}</ul>}
         <p className="text-xs text-ink/60">例如「信用卡」可以綁到「中信」，等於刷卡時直接從中信扣。改綁定只影響之後新記的支出。</p>
+        <div className="border-t-[3px] border-dashed border-ink/30 pt-3 space-y-2"><p className="font-bold">自訂付款方式</p>
+          <div className="flex gap-2"><input className="inp" value={newPay.name} onChange={e=>setNewPay(p=>({...p,name:e.target.value}))} placeholder="例如：Apple Pay、全支付" maxLength={12} aria-label="新付款方式名稱"/></div>
+          <div className="flex gap-2"><select className="inp" value={newPay.wallet} onChange={e=>setNewPay(p=>({...p,wallet:e.target.value}))} aria-label="新付款方式要扣的錢包"><option value="">先不綁錢包</option>{wallets.map(w=><option key={w.id} value={w.id}>扣「{w.name}」</option>)}</select>
+          <button type="button" className="btn bg-mint shrink-0" onClick={addPayMethod} disabled={!newPay.name.trim()}>新增</button></div></div>
       </div>
       <form onSubmit={submitNew} className="card p-5 space-y-3"><h3 className="text-xl font-bold">新增錢包</h3>
-        <Field label="錢包名稱"><input className="inp" list="wallet-presets" value={nw.name} onChange={e=>setNw(p=>({...p,name:e.target.value,currency:/美金|美元|USD/i.test(e.target.value)?'USD':/日幣|日圓|JPY/i.test(e.target.value)?'JPY':p.currency}))} placeholder="例如：中信、中信美金、現金" maxLength={16} required/>
-          <datalist id="wallet-presets">{WALLET_PRESETS.filter(x=>!wallets.some(w=>w.name===x)).map(x=><option key={x} value={x}/>)}</datalist></Field>
-        <div className="grid grid-cols-2 gap-3"><Field label="幣別"><select className="inp" value={nw.currency} onChange={e=>setNw(p=>({...p,currency:e.target.value}))}>{CURRENCIES.map(c=><option key={c}>{c}</option>)}</select></Field>
-          <Field label="起始金額"><input className="inp" type="number" inputMode="decimal" step="any" value={nw.start} onChange={e=>setNw(p=>({...p,start:e.target.value}))} placeholder="現在裡面有多少"/></Field></div>
+        <Field label="錢包名稱"><select className="inp" value={nw.pick} onChange={e=>{const v=e.target.value;setNw(p=>({...p,pick:v,currency:guessCur(v)||(v==='__custom'?p.currency:'TWD'),credit:v==='__custom'?p.credit:isCreditName(v)}))}}>
+          <option value="">請選擇…</option>{freePresets.map(x=><option key={x} value={x}>{x}</option>)}<option value="__custom">＋ 自訂名稱</option></select></Field>
+        {nw.pick==='__custom'&&<input className="inp" value={nw.custom} onChange={e=>{const v=e.target.value;setNw(p=>({...p,custom:v,currency:guessCur(v)||p.currency,credit:isCreditName(v)||p.credit}))}} placeholder="自己取名，例如：國泰日幣、小豬撲滿、爸媽給的紅包" maxLength={16} aria-label="自訂錢包名稱" autoFocus/>}
+        <div className="grid grid-cols-2 gap-3"><Field label="幣別"><CurrencyPicker key={nw.pick} value={nw.currency} onChange={v=>setNw(p=>({...p,currency:v}))}/></Field>
+          <Field label={`${nw.credit?'目前欠款':'起始金額'}${nw.currency&&nw.currency!=='TWD'?`（${nw.currency}）`:''}`}><input className="inp" type="number" inputMode="decimal" step="any" value={nw.start} onChange={e=>setNw(p=>({...p,start:e.target.value}))} placeholder="現在有多少"/></Field></div>
+        <label className="flex items-center gap-3 sticker bg-white px-3 py-2 cursor-pointer min-h-[44px]"><input type="checkbox" className="w-5 h-5" checked={nw.credit} onChange={e=>setNw(p=>({...p,credit:e.target.checked}))}/><span className="font-bold text-sm">這是信用卡（刷卡會讓餘額變負數＝欠款）</span></label>
+        {nw.credit&&<p className="text-xs -mt-1">「起始金額」請填目前還沒繳的卡費（會記成負數），沒有就留空。</p>}
+        {nw.credit&&<Field label="信用額度（選填）"><input className="inp" type="number" inputMode="numeric" min="0" value={nw.limit} onChange={e=>setNw(p=>({...p,limit:e.target.value}))} placeholder="例如 50000"/></Field>}
+        <Field label="卡片顏色"><ColorPicker value={nw.color} onChange={c=>setNw(p=>({...p,color:c}))}/></Field>
+        {nwName&&<div className="sticker px-3 py-2 flex justify-between items-center" style={{background:nw.color}}><span className="font-bold">{nwName}{nw.credit?'（信用卡）':''}</span><span className={`num ${nw.credit&&Number(nw.start)?'text-red-600':''}`}>{nw.credit&&Number(nw.start)?'−':''}{fmtCur(Math.abs(Number(nw.start)||0),nw.currency||'TWD')}</span></div>}
         <button className="btn bg-sun w-full">建立錢包</button>
-        {wallets.length>0&&<button type="button" className="btn bg-white w-full text-sm" onClick={quick}>一鍵補上：現金、LINE Pay、悠遊卡</button>}
+        {wallets.length>0&&<button type="button" className="btn bg-white w-full text-sm" onClick={quick}>一鍵補上：現金、LINE Pay、信用卡</button>}
       </form>
     </div>
-    <div className="card p-5"><h3 className="text-xl font-bold mb-2">{monthLabel(ym)}轉帳紀錄</h3>
-      {monthT.length===0?<p className="text-ink/60 py-3">這個月還沒有錢包互轉。</p>:
-      <ul className="divide-y-2 divide-dashed divide-ink/20">{monthT.map(t=>{const a=W(t.from),b=W(t.to);return <li key={t.id} className="py-2 flex items-center gap-3">
+    <div className="card p-5"><h3 className="text-xl font-bold mb-2">{monthLabel(ym)}轉帳與存入紀錄</h3>
+      {monthT.length===0?<p className="text-ink/60 py-3">這個月還沒有轉帳或存進儲蓄。</p>:
+      <ul className="divide-y-2 divide-dashed divide-ink/20">{monthT.map(t=><li key={t.key} className="py-2 flex items-center gap-3">
         <span className="text-xs text-ink/60 w-[84px] shrink-0">{t.date}</span>
-        <span className="flex-1 min-w-0 truncate font-bold">{a?a.name:'（已刪除）'} → {b?b.name:'（已刪除）'}{t.note?`（${t.note}）`:''}</span>
-        <span className="num text-sm text-right">{a?fmtCur(t.amount,a.currency):t.amount}{a&&b&&a.currency!==b.currency&&<><br/>→ {fmtCur(t.amountIn,b.currency)}</>}</span>
-        <button className="btn bg-white !min-h-[36px] !px-2.5 !py-0 text-sm" aria-label="刪除這筆轉帳" onClick={()=>setData(d=>({...d,transfers:d.transfers.filter(x=>x.id!==t.id)}))}>✕</button></li>})}</ul>}
+        <span className="flex-1 min-w-0 truncate font-bold">{t.tag&&<span className="sticker !shadow-none !border-2 px-1.5 mr-1.5 text-[11px]" style={{background:t.tag==='存入儲蓄'?'#C9F2A6':'#FFE08A'}}>{t.tag}</span>}{t.from} → {t.to}{t.note?`（${t.note}）`:''}</span>
+        <span className="num text-sm text-right">{t.amt}{t.amt2&&<><br/>→ {t.amt2}</>}</span>
+        <button className="btn bg-white !min-h-[36px] !px-2.5 !py-0 text-sm" aria-label="刪除這筆紀錄" onClick={()=>setData(d=>t.kind==='t'?{...d,transfers:d.transfers.filter(x=>x.id!==t.id)}:{...d,deposits:d.deposits.filter(x=>x.id!==t.id)})}>✕</button></li>)}</ul>}
     </div>
     {edit&&<Modal title={`編輯「${W(edit.id)?.name||''}」`} onClose={()=>setEdit(null)}><form onSubmit={saveEdit} className="space-y-3">
       <Field label="錢包名稱"><input className="inp" value={edit.name} onChange={e=>setEdit(p=>({...p,name:e.target.value}))} maxLength={16}/></Field>
-      <div className="grid grid-cols-2 gap-3"><Field label="幣別"><select className="inp" value={edit.currency} onChange={e=>setEdit(p=>({...p,currency:e.target.value}))}>{CURRENCIES.map(c=><option key={c}>{c}</option>)}</select></Field>
-        <Field label="起始金額"><input className="inp" type="number" inputMode="decimal" step="any" value={edit.start} onChange={e=>setEdit(p=>({...p,start:e.target.value}))}/></Field></div>
+      <div className="grid grid-cols-2 gap-3"><Field label="幣別"><CurrencyPicker value={edit.currency} onChange={v=>setEdit(p=>({...p,currency:v}))}/></Field>
+        <Field label={edit.credit?'起始欠款':'起始金額'}><input className="inp" type="number" inputMode="decimal" step="any" value={edit.start} onChange={e=>setEdit(p=>({...p,start:e.target.value}))}/></Field></div>
+      <label className="flex items-center gap-3 sticker bg-white px-3 py-2 cursor-pointer min-h-[44px]"><input type="checkbox" className="w-5 h-5" checked={edit.credit} onChange={e=>setEdit(p=>({...p,credit:e.target.checked}))}/><span className="font-bold text-sm">這是信用卡（起始金額代表欠款）</span></label>
+      {edit.credit&&<Field label="信用額度（選填）"><input className="inp" type="number" inputMode="numeric" min="0" value={edit.limit} onChange={e=>setEdit(p=>({...p,limit:e.target.value}))}/></Field>}
+      <Field label="卡片顏色"><ColorPicker value={edit.color} onChange={c=>setEdit(p=>({...p,color:c}))}/></Field>
       <p className="text-xs">餘額 = 起始金額 ＋ 收入與轉入 － 支出、轉出與存去儲蓄銀行。對帳時發現不準，直接調整起始金額最快。</p>
       <button className="btn bg-sun w-full">儲存</button></form></Modal>}
   </section>;
@@ -709,7 +776,7 @@ function Savings({data,setData,ym,toast}){
     </div>
     <div className="card p-5"><h3 className="text-xl font-bold mb-2">{monthLabel(ym)}存款紀錄</h3>
       {monthDeps.length===0?<p className="text-ink/60 py-4">這個月還沒有存錢紀錄，撲滿在角落畫圈圈。</p>:
-      <ul className="divide-y-2 divide-dashed divide-ink/20">{monthDeps.map(x=><li key={x.id} className="py-2 flex items-center gap-3"><span className="text-xs text-ink/60 w-[84px] shrink-0">{x.date}</span><span className="flex-1 min-w-0 truncate font-bold">{nameOf(banks,x.bankId)}－{nameOf(data.funds,x.fundId)}{x.note?`（${x.note}）`:''}</span><span className="num text-sky-700">+{Math.round(x.amount).toLocaleString('zh-TW')}</span><button className="btn bg-white !min-h-[36px] !px-2.5 !py-0 text-sm" aria-label="刪除這筆存款" onClick={()=>setData(d=>({...d,deposits:d.deposits.filter(y=>y.id!==x.id)}))}>✕</button></li>)}</ul>}
+      <ul className="divide-y-2 divide-dashed divide-ink/20">{monthDeps.map(x=><li key={x.id} className="py-2 flex items-center gap-3"><span className="text-xs text-ink/60 w-[84px] shrink-0">{x.date}</span><span className="flex-1 min-w-0 truncate font-bold">{nameOf(banks,x.bankId)}－{nameOf(data.funds,x.fundId)}{x.note?`（${x.note}）`:''}</span><span className={`num ${x.amount<0?'text-red-600':'text-sky-700'}`}>{x.amount<0?'−':'+'}{Math.abs(Math.round(x.amount)).toLocaleString('zh-TW')}</span><button className="btn bg-white !min-h-[36px] !px-2.5 !py-0 text-sm" aria-label="刪除這筆存款" onClick={()=>setData(d=>({...d,deposits:d.deposits.filter(y=>y.id!==x.id)}))}>✕</button></li>)}</ul>}
     </div>
   </section>;
 }
