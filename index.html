@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>錢錢闖關大冒險</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config={theme:{extend:{colors:{ink:'#16121f',sun:'#FFD23F',bub:'#FF6B9D',sky:'#4D96FF',mint:'#6BCB77',grape:'#C77DFF',paper:'#FFF6DE'},fontFamily:{fun:['Huninn','"Noto Sans TC"','sans-serif'],num:['"Lilita One"','Huninn','"Noto Sans TC"','sans-serif']}}}}
+</script>
+<style>
+/*
+VOICE: 搞怪、正能量、像闖關遊戲的旁白，數字清楚不含糊。
+IDEA: 一本貼滿貼紙的冒險手帳＋遊戲任務看板。
+PICTURE: 吉祥物「錢錢仔」戴金幣帽的小人物與任務貼紙卡，達成時戴派對帽跳出來。
+COLOUR and TYPE: 奶油紙底、粗黑框、陽光黃主色、泡泡粉與天空藍輔色；粉圓體＋Lilita One 數字。
+LAYOUT: 頂部招牌（吉祥物＋月份切換＋三張數據貼紙）→ 分頁籤 → 內容卡片網格，600px 以下單欄堆疊。
+*/
+:root{color-scheme:light dark;--bg:light-dark(#FFF6DE,#2a2140);--dot:light-dark(#f1d99a,#3a2f57);--ink:light-dark(#16121f,#fff7e0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);background-image:radial-gradient(var(--dot) 2px,transparent 2.5px);background-size:22px 22px;color:var(--ink);font-family:Huninn,"Noto Sans TC",sans-serif;font-size:16px;line-height:1.55;overflow-x:clip}
+.card{background:#fffdf6;border:3px solid #16121f;border-radius:20px;box-shadow:5px 5px 0 #16121f;color:#16121f}
+.sticker{color:#16121f;border:3px solid #16121f;border-radius:16px;box-shadow:3px 3px 0 #16121f}
+.btn{border:3px solid #16121f;border-radius:14px;box-shadow:3px 3px 0 #16121f;font-weight:700;min-height:44px;padding:8px 16px;transition:transform .08s,box-shadow .08s;cursor:pointer;color:#16121f}
+.btn:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 #16121f}
+.btn:active{transform:translate(3px,3px);box-shadow:0 0 0 #16121f}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn:focus-visible,.inp:focus-visible{outline:3px dashed #4D96FF;outline-offset:3px}
+.inp{border:3px solid #16121f;border-radius:12px;padding:8px 12px;font-size:16px;min-height:44px;background:#fff;color:#16121f;width:100%;font-family:inherit}
+.bar{height:22px;border:3px solid #16121f;border-radius:999px;background:#fff;overflow:hidden}
+.bar>i{display:block;height:100%;border-right:3px solid #16121f;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 8px,transparent 8px 16px)}
+.bar>i.zero{border-right:0}
+.tab{white-space:nowrap}
+.tab[aria-selected=true]{background:#FFD23F;transform:translate(-2px,-2px) rotate(-1.5deg);box-shadow:5px 5px 0 #16121f}
+.wobble{animation:wob .6s cubic-bezier(.3,1.6,.5,1)}
+@keyframes wob{0%{transform:scale(.4) rotate(-12deg)}60%{transform:scale(1.08) rotate(3deg)}100%{transform:scale(1) rotate(0)}}
+.confetti i{position:absolute;top:-20px;width:12px;height:18px;border:2px solid #16121f;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+.bounce{animation:bnc 2.4s ease-in-out infinite}
+@keyframes bnc{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}
+@media (prefers-reduced-motion:reduce){.wobble,.bounce,.confetti i{animation:none}.confetti{display:none}}
+.num{font-family:"Lilita One",Huninn,"Noto Sans TC",sans-serif;letter-spacing:.5px;white-space:nowrap}
+.scroll{overflow-x:auto}
+.ondark{color:var(--ink)}
+#boot{font:700 20px/1.4 Huninn,"Noto Sans TC",sans-serif;text-align:center;padding:60px 20px;color:#16121f}
+</style>
+</head>
+<body>
+<div id="root"><div id="boot">錢錢仔正在換裝準備出場……</div></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+
+<script type="text/babel" data-presets="react">
+const {useState,useEffect,useMemo,useRef,useCallback}=React;
+
+/* ========== 工具函式 ========== */
+const KEY='quest-money-v1';
+const uid=()=>Math.random().toString(36).slice(2,10);
+const pad=n=>String(n).padStart(2,'0');
+const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const curMonth=()=>todayStr().slice(0,7);
+const addMonth=(ym,k)=>{const[y,m]=ym.split('-').map(Number);const d=new Date(y,m-1+k,1);return `${d.getFullYear()}-${pad(d.getMonth()+1)}`};
+const monthLabel=ym=>{const[y,m]=ym.split('-');return `${y} 年 ${Number(m)} 月`};
+const money=n=>'NT$ '+Math.round(n||0).toLocaleString('zh-TW');
+const sum=(arr,f=x=>x.amount)=>arr.reduce((a,b)=>a+Number(f(b)||0),0);
+const BASE_COLORS={'美食':'#FF6B6B','娛樂':'#4D96FF','必要支出':'#FFD23F'};
+const EXTRA=['#6BCB77','#C77DFF','#FF9F1C','#2EC4B6','#F15BB5','#9B5DE5','#00BBF9','#FEE440'];
+const BANK_COLORS=['#FFB4C8','#A8DAFF','#C9F2A6','#FFE08A','#D9C2FF','#FFCBA4'];
+
+function emptyData(){return{records:[],categories:{expense:['美食','娛樂','必要支出'],income:['薪水','打工','獎金','其他']},banks:[],funds:[],deposits:[],missions:{}}}
+function normalize(d){
+  const e=emptyData();if(!d||typeof d!=='object')return e;
+  const cats=d.categories||{};
+  const exp=Array.isArray(cats.expense)?cats.expense.map(String):e.categories.expense;
+  ['美食','娛樂','必要支出'].forEach(c=>{if(!exp.includes(c))exp.unshift(c)});
+  return{
+    records:Array.isArray(d.records)?d.records.filter(r=>r&&r.date&&!isNaN(r.amount)).map(r=>({id:String(r.id||uid()),type:r.type==='income'?'income':'expense',date:String(r.date),amount:Number(r.amount),category:String(r.category||'其他'),note:String(r.note||'')})):[],
+    categories:{expense:exp,income:Array.isArray(cats.income)?cats.income.map(String):e.categories.income},
+    banks:Array.isArray(d.banks)?d.banks.map((b,i)=>({id:String(b.id||uid()),name:String(b.name||'無名銀行'),color:b.color||BANK_COLORS[i%BANK_COLORS.length]})):[],
+    funds:Array.isArray(d.funds)?d.funds.map(f=>({id:String(f.id||uid()),bankId:String(f.bankId),name:String(f.name||'神秘基金'),goal:Number(f.goal)||0})):[],
+    deposits:Array.isArray(d.deposits)?d.deposits.filter(x=>x&&!isNaN(x.amount)).map(x=>({id:String(x.id||uid()),bankId:String(x.bankId),fundId:String(x.fundId),amount:Number(x.amount),date:String(x.date),note:String(x.note||'')})):[],
+    missions:d.missions&&typeof d.missions==='object'?Object.fromEntries(Object.entries(d.missions).map(([k,v])=>[k,Array.isArray(v)?v.map(m=>({id:String(m.id||uid()),type:m.type,title:String(m.title||''),target:Number(m.target)||0,scope:String(m.scope||'all'),done:!!m.done,celebrated:!!m.celebrated})):[]])):{}
+  };
+}
+function loadData(){try{const raw=localStorage.getItem(KEY);if(raw)return normalize(JSON.parse(raw))}catch(e){}return emptyData()}
+function catColor(cat,all){if(BASE_COLORS[cat])return BASE_COLORS[cat];const i=Math.max(0,all.filter(c=>!BASE_COLORS[c]).indexOf(cat));return EXTRA[i%EXTRA.length]}
+
+/* ========== 範例資料 ========== */
+function sampleData(){
+  const C=curMonth(),P=addMonth(C,-1);
+  const d=(ym,day)=>`${ym}-${pad(day)}`;
+  const R=(type,ym,day,amount,category,note)=>({id:uid(),type,date:d(ym,day),amount,category,note});
+  const records=[
+    R('income',C,1,42000,'薪水','老闆今天很大方（才怪，是固定薪水）'),R('income',C,8,3500,'打工','週末當家教'),
+    R('expense',C,2,280,'美食','深夜豚骨拉麵'),R('expense',C,3,65,'美食','珍奶半糖少冰'),R('expense',C,6,890,'美食','麻辣火鍋聚餐'),
+    R('expense',C,9,220,'美食','假文青早午餐'),R('expense',C,12,350,'美食','夜市掃街'),R('expense',C,15,540,'美食','韓式炸雞配啤酒'),
+    R('expense',C,5,320,'娛樂','電影＋爆米花'),R('expense',C,11,990,'娛樂','遊戲課金（手滑）'),R('expense',C,18,450,'娛樂','KTV 唱到破音'),
+    R('expense',C,1,12000,'必要支出','房租'),R('expense',C,4,599,'必要支出','電話費'),R('expense',C,7,1280,'必要支出','交通月票'),R('expense',C,10,860,'必要支出','水電瓦斯'),
+    R('expense',C,13,420,'寵物','主子的貓砂'),
+    R('income',P,1,42000,'薪水','固定薪水'),R('income',P,20,2000,'獎金','發票中了兩百……乘以十'),
+    R('expense',P,1,12000,'必要支出','房租'),R('expense',P,5,1280,'必要支出','交通月票'),R('expense',P,9,2350,'美食','生日大餐'),
+    R('expense',P,14,780,'美食','手搖飲集點'),R('expense',P,17,1500,'娛樂','演唱會周邊'),R('expense',P,22,650,'娛樂','桌遊店'),R('expense',P,25,390,'寵物','貓罐頭'),
+  ];
+  const b1={id:uid(),name:'小豬銀行',color:BANK_COLORS[0]},b2={id:uid(),name:'鯨魚銀行',color:BANK_COLORS[1]};
+  const f1={id:uid(),bankId:b1.id,name:'旅遊基金',goal:30000},f2={id:uid(),bankId:b1.id,name:'緊急預備金',goal:60000},f3={id:uid(),bankId:b2.id,name:'夢想基金（新電腦）',goal:45000};
+  const D=(f,ym,day,amount,note)=>({id:uid(),bankId:f.bankId,fundId:f.id,amount,date:d(ym,day),note});
+  const deposits=[D(f1,P,3,3000,'沖繩先存起來'),D(f2,P,3,5000,''),D(f3,P,21,2000,'獎金入袋'),D(f1,C,2,2500,''),D(f2,C,2,4000,'穩穩的'),D(f3,C,9,1500,'家教收入分一點')];
+  const M=(type,title,target,scope,extra={})=>({id:uid(),type,title,target,scope,done:false,celebrated:false,...extra});
+  const missions={
+    [C]:[M('income','本月收入衝到 NT$ 45,000',45000,'all'),M('expense','「美食」花費不超過 NT$ 3,000',3000,'美食'),M('expense','總支出守在 NT$ 22,000 以內',22000,'all'),M('saving','本月存進 NT$ 10,000',10000,'all'),M('custom','一週自己帶便當 3 天',0,'all'),M('custom','取消一個沒在用的訂閱',0,'all',{done:true,celebrated:true})],
+    [P]:[M('income','收入達到 NT$ 44,000',44000,'all',{celebrated:true}),M('expense','「娛樂」不超過 NT$ 2,500',2500,'娛樂',{celebrated:true}),M('saving','存進 NT$ 8,000',8000,'all',{celebrated:true})]
+  };
+  const e=emptyData();
+  return{...e,records,categories:{expense:[...e.categories.expense,'寵物'],income:e.categories.income},banks:[b1,b2],funds:[f1,f2,f3],deposits,missions};
+}
+
+/* ========== 計算 ========== */
+function monthStats(data,ym){
+  const recs=data.records.filter(r=>r.date.slice(0,7)===ym);
+  const inc=recs.filter(r=>r.type==='income'),exp=recs.filter(r=>r.type==='expense');
+  const deps=data.deposits.filter(x=>x.date.slice(0,7)===ym);
+  const byCat={};exp.forEach(r=>{byCat[r.category]=(byCat[r.category]||0)+r.amount});
+  return{recs,inc,exp,deps,income:sum(inc),expense:sum(exp),saved:sum(deps),byCat};
+}
+function evalMission(m,st,ym){
+  const now=curMonth();
+  if(m.type==='custom')return{cur:m.done?1:0,target:1,pct:m.done?100:0,achieved:m.done,label:m.done?'挑戰完成！':'等你打勾'};
+  let cur=0;
+  if(m.type==='income')cur=st.income;
+  if(m.type==='expense')cur=m.scope==='all'?st.expense:(st.byCat[m.scope]||0);
+  if(m.type==='saving')cur=m.scope==='all'?st.saved:sum(st.deps.filter(x=>x.fundId===m.scope));
+  const t=m.target||1,pct=Math.min(100,cur/t*100);
+  if(m.type==='expense'){
+    const over=cur>t,ended=ym<now,achieved=ended&&!over;
+    return{cur,target:t,pct,over,achieved,label:over?`爆了 ${money(cur-t)}！`:achieved?'整個月守住了！':`還能花 ${money(t-cur)}`};
+  }
+  const achieved=cur>=t;
+  return{cur,target:t,pct,achieved,label:achieved?'任務達成！':`還差 ${money(t-cur)}`};
+}
+function diagnose(st){
+  const total=st.expense,inc=st.income;
+  if(!total)return{rank:'修行僧',lines:['本月零支出？你是不是住在山洞裡練功？','錢包正在冬眠，記得醒來時餵它一點收入。']};
+  const share=c=>(st.byCat[c]||0)/total;
+  const top=Object.entries(st.byCat).sort((a,b)=>b[1]-a[1])[0];
+  let rank='平衡大師',lines=[];
+  if(share('美食')>=.4){rank='美食大胃王';lines.push('你的胃正在掌管財政部，建議讓大腦奪回主控權。')}
+  else if(share('娛樂')>=.3){rank='快樂收藏家';lines.push('快樂很重要，但錢包也想要快樂一下下。')}
+  else if(share('必要支出')>=.65){rank='精打細算機';lines.push('大部分的錢都花在刀口上，你就是行走的理財說明書。')}
+  else lines.push(`花最多的是「${top[0]}」，佔了 ${Math.round(top[1]/total*100)}%，記得多看它兩眼。`);
+  if(inc>0&&total>inc){lines.push('支出已經超車收入！錢包正在發出 SOS 求救訊號。');rank='錢包急救中'}
+  else if(inc>0&&total<=inc*.5)lines.push(`只花了收入的 ${Math.round(total/inc*100)}%，存錢力爆表，給你一個金幣擊掌！`);
+  else if(inc>0)lines.push(`花掉收入的 ${Math.round(total/inc*100)}%，還有空間，下個月挑戰再省一點點。`);
+  else lines.push('本月還沒記到收入，錢錢仔有點緊張地咬手指。');
+  return{rank,lines};
+}
+const CHEERS=['你根本是理財界的隱藏大魔王！','錢錢仔感動到原地轉三圈！','這個自律程度，連撲滿都想跟你合照。','恭喜升級！錢包血量 +100。','銀行行員看到你會起立鼓掌。','你今天的存在感，比發票中獎還閃亮。','任務完成！請收下一枚想像中的金牌。','未來的你正在偷偷感謝現在的你。','太猛了，連計算機都按不出你的厲害。','錢錢仔宣布：今天放你一天「爽」假！','你把錢管得服服貼貼，像在馴龍。','這波操作，可以寫進理財教科書第一章。'];
+const TYPE_META={income:{name:'搞錢任務',color:'#6BCB77'},expense:{name:'守錢任務',color:'#FF6B9D'},saving:{name:'存錢任務',color:'#4D96FF'},custom:{name:'自訂挑戰',color:'#C77DFF'}};
+
+/* ========== 下載（支援 Artifact downloads 能力，並備援 <a download>） ========== */
+let dlApi=null;
+try{if(window.claude&&typeof window.claude.use==='function')window.claude.use('downloads').then(x=>{dlApi=x}).catch(()=>{})}catch(e){}
+async function saveFile(filename,blob){
+  if(dlApi){try{await dlApi.save({filename,data:blob});return'saved'}catch(e){if(e&&e.code==='declined')return'declined'}}
+  try{const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);return'fallback'}catch(e){return'failed'}
+}
+
+/* ========== 吉祥物：錢錢仔（戴金幣帽、穿招財帽T的小人物） ========== */
+function mascotSVG(party=false){
+  const K='#16121f';
+  const arm=(d)=>`<path d="${d}" stroke="${K}" stroke-width="12" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#FFD23F" stroke-width="6" fill="none" stroke-linecap="round"/>`;
+  const arms=party
+    ?arm('M40 96 Q26 84 22 70')+arm('M80 96 Q94 84 98 70')+`<circle cx="21" cy="67" r="6.5" fill="#FFD9B8" stroke="${K}" stroke-width="3"/><circle cx="99" cy="67" r="6.5" fill="#FFD9B8" stroke="${K}" stroke-width="3"/>`
+    :arm('M40 96 Q28 102 26 112')+arm('M80 96 Q94 90 98 78')+`<circle cx="26" cy="114" r="6.5" fill="#FFD9B8" stroke="${K}" stroke-width="3"/><circle cx="99" cy="75" r="6.5" fill="#FFD9B8" stroke="${K}" stroke-width="3"/><circle cx="16" cy="118" r="9" fill="#FFD23F" stroke="${K}" stroke-width="3"/><path d="M13 118h6" stroke="#E8A800" stroke-width="3" stroke-linecap="round"/>`;
+  const hat=party
+    ?`<g transform="rotate(10 64 18)"><polygon points="64,-4 50,26 78,26" fill="#FF6B9D" stroke="${K}" stroke-width="4" stroke-linejoin="round"/><path d="M57 12 L71 12 M54 19 L74 19" stroke="#FFD23F" stroke-width="4"/><circle cx="64" cy="-3" r="5.5" fill="#4D96FF" stroke="${K}" stroke-width="3"/></g>`
+    :`<ellipse cx="60" cy="30" rx="26" ry="6" fill="#E8A800" stroke="${K}" stroke-width="4"/><path d="M42 30 Q42 10 60 10 Q78 10 78 30 Z" fill="#FFD23F" stroke="${K}" stroke-width="4" stroke-linejoin="round"/><circle cx="60" cy="21" r="5" fill="#FFF1A8" stroke="${K}" stroke-width="2.5"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -10 128 152">
+  <ellipse cx="60" cy="137" rx="30" ry="5" fill="${K}" opacity=".18"/>
+  <path d="M50 116 v13 M70 116 v13" stroke="${K}" stroke-width="8" stroke-linecap="round"/>
+  <ellipse cx="47" cy="131" rx="9" ry="5" fill="#FF6B9D" stroke="${K}" stroke-width="3"/><ellipse cx="73" cy="131" rx="9" ry="5" fill="#FF6B9D" stroke="${K}" stroke-width="3"/>
+  ${arms}
+  <path d="M38 94 Q60 80 82 94 L86 116 Q60 125 34 116 Z" fill="#FFD23F" stroke="${K}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M50 88 Q60 96 70 88" stroke="#E8A800" stroke-width="3" fill="none"/>
+  <circle cx="60" cy="106" r="9" fill="#FFF1A8" stroke="${K}" stroke-width="3"/><path d="M63 101.5 Q57 100 56.5 103.5 Q57 106 60 106 Q63.5 106.5 63 109 Q62 111.5 56.5 110 M60 98.5 V113" stroke="${K}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <circle cx="60" cy="58" r="28" fill="#FFD9B8" stroke="${K}" stroke-width="4"/>
+  <path d="M33 54 Q34 34 52 32 Q46 40 50 44 Q56 34 66 34 Q62 40 68 43 Q74 36 84 44 Q88 50 87 56 Q80 46 72 48 Q64 44 56 48 Q46 44 33 54 Z" fill="#4a2f22" stroke="${K}" stroke-width="3" stroke-linejoin="round"/>
+  ${hat}
+  <circle cx="32" cy="62" r="5" fill="#FFD9B8" stroke="${K}" stroke-width="3"/><circle cx="88" cy="62" r="5" fill="#FFD9B8" stroke="${K}" stroke-width="3"/>
+  ${party?`<path d="M44 60 Q50 53 56 60 M64 60 Q70 53 76 60" stroke="${K}" stroke-width="4" fill="none" stroke-linecap="round"/>`
+         :`<ellipse cx="50" cy="60" rx="4.2" ry="5.8" fill="${K}"/><ellipse cx="70" cy="60" rx="4.2" ry="5.8" fill="${K}"/><circle cx="51.5" cy="58" r="1.6" fill="#fff"/><circle cx="71.5" cy="58" r="1.6" fill="#fff"/>`}
+  <ellipse cx="42" cy="70" rx="6" ry="3.5" fill="#FF6B9D" opacity=".65"/><ellipse cx="78" cy="70" rx="6" ry="3.5" fill="#FF6B9D" opacity=".65"/>
+  <path d="M52 70 Q60 80 68 70 Z" fill="#ff8a8a" stroke="${K}" stroke-width="3" stroke-linejoin="round"/>
+</svg>`;
+}
+const MASCOT={normal:mascotSVG(false),party:mascotSVG(true)};
+function Coin({size=72,party=false,className=''}){
+  return <span className={`inline-block align-middle ${className}`} style={{width:size,height:size*152/128}} aria-hidden="true" dangerouslySetInnerHTML={{__html:MASCOT[party?'party':'normal'].replace('<svg ',`<svg width="${size}" height="${Math.round(size*152/128)}" `)}}/>;
+}
+function loadMascotImg(party){return new Promise(res=>{const img=new Image();img.onload=()=>res(img);img.onerror=()=>res(null);img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(MASCOT[party?'party':'normal'])})}
+
+/* ========== 小元件 ========== */
+function Bar({pct,color}){return <div className="bar" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin="0" aria-valuemax="100"><i className={pct<=0?'zero':''} style={{width:`${Math.max(0,Math.min(100,pct))}%`,backgroundColor:color}}/></div>}
+function Field({label,children}){return <label className="block"><span className="block text-sm font-bold mb-1">{label}</span>{children}</label>}
+function ConfirmBtn({children,onConfirm,className='',ask='確定？再按一次'}){
+  const[arm,setArm]=useState(false);
+  useEffect(()=>{if(!arm)return;const t=setTimeout(()=>setArm(false),3000);return()=>clearTimeout(t)},[arm]);
+  return <button type="button" className={`btn ${arm?'bg-bub':'bg-white'} ${className}`} onClick={()=>{if(arm){setArm(false);onConfirm()}else setArm(true)}}>{arm?ask:children}</button>;
+}
+function Empty({title,sub,children}){return <div className="card p-6 sm:p-8 text-center flex flex-col items-center gap-3"><Coin size={96} className="bounce"/><p className="text-xl font-bold">{title}</p>{sub&&<p className="text-ink/70 max-w-md">{sub}</p>}<div className="flex flex-wrap gap-3 justify-center">{children}</div></div>}
+function Modal({onClose,children,title}){
+  useEffect(()=>{const k=e=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[onClose]);
+  return <div className="fixed inset-0 z-40 bg-ink/50 flex items-end sm:items-center justify-center p-3" onClick={onClose}>
+    <div className="card wobble w-full max-w-lg max-h-[92vh] overflow-y-auto p-5" onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+      <div className="flex items-center justify-between gap-3 mb-4"><h2 className="text-2xl font-bold">{title}</h2><button className="btn bg-white !px-3" onClick={onClose} aria-label="關閉">✕</button></div>
+      {children}
+    </div></div>;
+}
+
+function PieIcon(){return <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" className="shrink-0"><circle cx="32" cy="32" r="27" fill="#FFD23F" stroke="#16121f" strokeWidth="4"/><path d="M32 32 L32 5 A27 27 0 0 1 58 38 Z" fill="#FF6B6B" stroke="#16121f" strokeWidth="4" strokeLinejoin="round"/><path d="M32 32 L58 38 A27 27 0 0 1 40 58 Z" fill="#4D96FF" stroke="#16121f" strokeWidth="4" strokeLinejoin="round"/><path d="M44 44 v14 M38 52 l6 6 6-6" stroke="#16121f" strokeWidth="0"/></svg>}
+/* ========== 甜甜圈圖 ========== */
+function Donut({items,total,size=220}){
+  const r=78,C=2*Math.PI*r;let acc=0;
+  return <svg viewBox="0 0 220 220" width={size} height={size} className="max-w-full" role="img" aria-label="支出分類比例圖">
+    <circle cx="110" cy="110" r={r} fill="none" stroke="#eee" strokeWidth="40"/>
+    {items.map(it=>{const len=total?it.value/total*C:0;const el=<circle key={it.name} cx="110" cy="110" r={r} fill="none" stroke={it.color} strokeWidth="40" strokeDasharray={`${len} ${C-len}`} strokeDashoffset={-acc} transform="rotate(-90 110 110)"/>;acc+=len;return el})}
+    {(()=>{let a=0;return items.length>1&&items.map(it=>{const ang=a/total*2*Math.PI-Math.PI/2;a+=it.value;return <line key={'l'+it.name} x1={110+58*Math.cos(ang)} y1={110+58*Math.sin(ang)} x2={110+98*Math.cos(ang)} y2={110+98*Math.sin(ang)} stroke="#16121f" strokeWidth="3"/>})})()}
+    <circle cx="110" cy="110" r="98" fill="none" stroke="#16121f" strokeWidth="4"/><circle cx="110" cy="110" r="58" fill="#fffdf6" stroke="#16121f" strokeWidth="4"/>
+    <text x="110" y="102" textAnchor="middle" fontSize="15" fontWeight="700" fill="#16121f">總支出</text>
+    <text x="110" y="128" textAnchor="middle" fontSize={total>=1e6?15:19} fill="#16121f" style={{fontFamily:'"Lilita One",sans-serif'}}>{Math.round(total).toLocaleString('zh-TW')}</text>
+  </svg>;
+}
+
+/* ========== 匯出圖卡：Canvas 繪製 ========== */
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function stickerBox(ctx,x,y,w,h,fill,r=28){ctx.fillStyle='#16121f';rr(ctx,x+10,y+10,w,h,r);ctx.fill();ctx.fillStyle=fill;rr(ctx,x,y,w,h,r);ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#16121f';ctx.stroke()}
+function wrapText(ctx,text,maxW){const lines=[];let line='';for(const ch of text){const t=line+ch;if(ctx.measureText(t).width>maxW&&line){lines.push(line);line=ch}else line=t}if(line)lines.push(line);return lines}
+async function renderCard(ym,st,items,diag){
+  try{await Promise.all(['700 40px Huninn','900 40px "Noto Sans TC"','40px "Lilita One"'].map(f=>document.fonts.load(f,'錢錢闖關0123')));await document.fonts.ready}catch(e){}
+  const W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');
+  const F=(w,s)=>`${w} ${s}px Huninn, "Noto Sans TC", sans-serif`,N=s=>`${s}px "Lilita One", Huninn, sans-serif`;
+  ctx.fillStyle='#FFF6DE';ctx.fillRect(0,0,W,H);ctx.fillStyle='#f1d99a';
+  for(let y=12;y<H;y+=30)for(let x=12;x<W;x+=30){ctx.beginPath();ctx.arc(x,y,3,0,7);ctx.fill()}
+  // 標題
+  stickerBox(ctx,50,46,970,190,'#FFD23F',34);const mimg=await loadMascotImg(true);if(mimg)ctx.drawImage(mimg,82,38,160,190);
+  ctx.fillStyle='#16121f';ctx.font=F(700,34);ctx.fillText('錢錢闖關大冒險・月報',260,112);
+  ctx.font=F(900,62);ctx.fillText(`${monthLabel(ym)} 支出分析`,260,186);
+  // 總額三貼紙
+  const chips=[['本月收入',st.income,'#C9F2A6'],['本月支出',st.expense,'#FFB4C8'],['存進銀行',st.saved,'#A8DAFF']];
+  chips.forEach(([l,v,c],i)=>{const x=50+i*330;stickerBox(ctx,x,270,310,130,c,24);ctx.fillStyle='#16121f';ctx.font=F(700,28);ctx.fillText(l,x+24,316);ctx.font=N(v>=1e6?40:48);ctx.fillText(Math.round(v).toLocaleString('zh-TW'),x+24,378)});
+  // 圖表區
+  stickerBox(ctx,50,436,970,500,'#fffdf6',30);
+  const cx=270,cy=686,R=190,r0=110;let a=-Math.PI/2;const total=st.expense||1;
+  items.forEach(it=>{const da=it.value/total*Math.PI*2;ctx.fillStyle=it.color;ctx.beginPath();ctx.arc(cx,cy,R,a,a+da);ctx.arc(cx,cy,r0,a+da,a,true);ctx.closePath();ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#16121f';ctx.stroke();a+=da});
+  if(!items.length){ctx.lineWidth=6;ctx.strokeStyle='#16121f';ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.stroke()}
+  ctx.fillStyle='#fffdf6';ctx.beginPath();ctx.arc(cx,cy,r0-3,0,7);ctx.fill();
+  ctx.fillStyle='#16121f';ctx.textAlign='center';ctx.font=F(700,30);ctx.fillText('總支出',cx,cy-12);ctx.font=N(st.expense>=1e6?38:46);ctx.fillText(Math.round(st.expense).toLocaleString('zh-TW'),cx,cy+40);ctx.textAlign='left';
+  const lx=510;let ly=490;const shown=items.slice(0,6);
+  shown.forEach(it=>{const p=it.value/total;ctx.fillStyle=it.color;rr(ctx,lx,ly,36,36,8);ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#16121f';ctx.stroke();
+    ctx.fillStyle='#16121f';ctx.font=F(700,30);let name=it.name;while(ctx.measureText(name).width>230&&name.length>1)name=name.slice(0,-1);if(name!==it.name)name+='…';ctx.fillText(name,lx+52,ly+30);
+    ctx.textAlign='right';ctx.font=N(34);ctx.fillText(`${Math.round(p*100)}%`,990,ly+32);ctx.textAlign='left';
+    ctx.fillStyle='#fff';rr(ctx,lx,ly+48,480,18,9);ctx.fill();ctx.stroke();ctx.fillStyle=it.color;if(p>0){rr(ctx,lx,ly+48,Math.max(18,480*p),18,9);ctx.fill();ctx.stroke()}
+    ly+=72});
+  if(items.length>6){ctx.fillStyle='#16121f';ctx.font=F(700,24);ctx.fillText(`＋其他 ${items.length-6} 類`,lx,ly+20)}
+  // 排行
+  stickerBox(ctx,50,972,440,300,'#D9C2FF',28);ctx.fillStyle='#16121f';ctx.font=F(900,34);ctx.fillText('花費排行榜 TOP 3',80,1024);
+  const top=[...st.exp].sort((x,y)=>y.amount-x.amount).slice(0,3);
+  top.forEach((t,i)=>{const y=1084+i*62;ctx.fillStyle=['#FFD23F','#fff','#FF9F1C'][i];ctx.beginPath();ctx.arc(98,y-10,22,0,7);ctx.fill();ctx.lineWidth=4;ctx.stroke();ctx.fillStyle='#16121f';ctx.font=N(28);ctx.textAlign='center';ctx.fillText(i+1,98,y);ctx.textAlign='left';
+    ctx.font=F(700,26);let n=t.note||t.category;while(ctx.measureText(n).width>190&&n.length>1)n=n.slice(0,-1);if(n!==(t.note||t.category))n+='…';ctx.fillText(n,134,y);ctx.textAlign='right';ctx.font=N(28);ctx.fillText(Math.round(t.amount).toLocaleString('zh-TW'),465,y);ctx.textAlign='left'});
+  if(!top.length){ctx.font=F(700,26);ctx.fillText('本月還沒有花費紀錄',80,1090)}
+  // 診斷
+  stickerBox(ctx,526,972,494,300,'#FF6B9D',28);ctx.fillStyle='#16121f';ctx.font=F(900,32);ctx.fillText(`消費診斷：${diag.rank}`,556,1024);
+  ctx.font=F(700,26);let ty=1070;diag.lines.forEach(l=>{wrapText(ctx,l,436).forEach(w=>{if(ty<1258){ctx.fillText(w,556,ty);ty+=36}});ty+=8});
+  ctx.font=F(700,22);ctx.fillStyle='#16121f';ctx.textAlign='center';ctx.fillText('記帳像闖關，存錢像打寶 ── 錢錢闖關大冒險',W/2,1320);
+  return new Promise(res=>cv.toBlob(b=>res({blob:b,url:cv.toDataURL('image/png')}),'image/png'));
+}
+
+/* ========== 任務牆 ========== */
+function MissionWall({data,setData,ym,st,toast}){
+  const list=data.missions[ym]||[];const[open,setOpen]=useState(false);
+  const prev=data.missions[addMonth(ym,-1)]||[];
+  const setList=fn=>setData(d=>({...d,missions:{...d.missions,[ym]:fn(d.missions[ym]||[])}}));
+  const copyPrev=()=>{setList(l=>[...l,...prev.map(m=>({...m,id:uid(),done:false,celebrated:false}))]);toast(`已從上個月複製 ${prev.length} 個任務`)};
+  const done=list.filter(m=>evalMission(m,st,ym).achieved).length;
+  return <section className="space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="ondark"><h2 className="text-2xl sm:text-3xl font-bold">{monthLabel(ym)}任務牆</h2><p className="opacity-80">已破關 <span className="num text-xl">{done}</span> / {list.length} 關。數值任務會依照你的收支與儲蓄紀錄自動更新。</p></div>
+      <div className="flex flex-wrap gap-2">{prev.length>0&&<button className="btn bg-white" onClick={copyPrev}>複製上月任務</button>}<button className="btn bg-sun" onClick={()=>setOpen(true)}>＋ 新增任務</button></div>
+    </div>
+    {list.length===0?<Empty title="這個月的任務牆還空空的" sub="月初是最好的起跑點！設定收入、支出、儲蓄目標，或一個屬於你的搞怪挑戰。"><button className="btn bg-sun" onClick={()=>setOpen(true)}>建立第一個任務</button>{prev.length>0&&<button className="btn bg-white" onClick={copyPrev}>沿用上個月的任務</button>}</Empty>:
+    <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      {list.map((m,i)=>{const ev=evalMission(m,st,ym),meta=TYPE_META[m.type]||TYPE_META.custom;
+        const barColor=m.type==='expense'?(ev.over?'#FF4D4D':ev.pct>=80?'#FFD23F':'#6BCB77'):meta.color;
+        return <article key={m.id} className="card p-4 flex flex-col gap-3 relative" style={{transform:`rotate(${[-.8,.6,-.3,.9][i%4]}deg)`}}>
+          {ev.achieved&&<span className="sticker absolute -top-3 -right-2 bg-sun px-3 py-1 text-sm font-bold rotate-6">已破關</span>}
+          <span className="sticker self-start px-3 py-0.5 text-sm font-bold" style={{background:meta.color}}>{meta.name}</span>
+          <h3 className="text-lg font-bold leading-snug">{m.title}</h3>
+          {m.type!=='custom'?<>
+            <Bar pct={ev.pct} color={barColor}/>
+            <div className="flex justify-between gap-2 text-sm flex-wrap"><span className="num text-base">{money(ev.cur)} / {money(ev.target)}</span><span className={`font-bold ${ev.over?'text-red-600':''}`}>{ev.label}</span></div>
+            {m.type==='expense'&&!ev.over&&!ev.achieved&&<p className="text-xs text-ink/60">守錢任務在月份結束、且沒超支時判定破關。</p>}
+          </>:<button className={`btn ${m.done?'bg-mint':'bg-white'}`} onClick={()=>setList(l=>l.map(x=>x.id===m.id?{...x,done:!x.done}:x))} aria-pressed={m.done}>{m.done?'✔ 已完成（點我取消）':'□ 完成了！打勾'}</button>}
+          <div className="mt-auto flex justify-end"><ConfirmBtn className="!min-h-[36px] !py-1 text-sm" onConfirm={()=>setList(l=>l.filter(x=>x.id!==m.id))}>刪除</ConfirmBtn></div>
+        </article>})}
+    </div>}
+    {open&&<MissionForm data={data} onClose={()=>setOpen(false)} onSave={m=>{setList(l=>[...l,m]);setOpen(false);toast('任務貼上牆了，開始闖關！')}}/>}
+  </section>;
+}
+function MissionForm({data,onClose,onSave}){
+  const[f,setF]=useState({type:'income',target:'',scope:'all',title:''});
+  const set=(k,v)=>setF(p=>({...p,[k]:v,...(k==='type'?{scope:'all'}:{})}));
+  const fundName=id=>{const fu=data.funds.find(x=>x.id===id);const b=fu&&data.banks.find(x=>x.id===fu.bankId);return fu?`${b?b.name+'－':''}${fu.name}`:''};
+  const auto=()=>{const t=money(Number(f.target));
+    if(f.type==='income')return`本月收入衝到 ${t}`;
+    if(f.type==='expense')return f.scope==='all'?`總支出守在 ${t} 以內`:`「${f.scope}」花費不超過 ${t}`;
+    if(f.type==='saving')return f.scope==='all'?`本月存進 ${t}`:`「${fundName(f.scope)}」本月存進 ${t}`;
+    return'';};
+  const ok=f.type==='custom'?f.title.trim():Number(f.target)>0;
+  const submit=e=>{e.preventDefault();if(!ok)return;onSave({id:uid(),type:f.type,target:Number(f.target)||0,scope:f.scope,title:f.title.trim()||auto(),done:false,celebrated:false})};
+  return <Modal title="新增任務" onClose={onClose}><form onSubmit={submit} className="space-y-4">
+    <div className="grid grid-cols-2 gap-2">{Object.entries(TYPE_META).map(([k,v])=><button type="button" key={k} className="btn text-sm" style={{background:f.type===k?v.color:'#fff'}} aria-pressed={f.type===k} onClick={()=>set('type',k)}>{v.name}</button>)}</div>
+    <p className="text-sm text-ink/70">{{income:'本月收入達到指定金額就破關。',expense:'本月總支出或某分類支出不超過上限，月底沒爆就破關。',saving:'本月新增存款達到目標就破關，可指定儲蓄項目。',custom:'任何理財小挑戰，完成後手動打勾。'}[f.type]}</p>
+    {f.type==='expense'&&<Field label="控制範圍"><select className="inp" value={f.scope} onChange={e=>set('scope',e.target.value)}><option value="all">本月總支出</option>{data.categories.expense.map(c=><option key={c} value={c}>分類：{c}</option>)}</select></Field>}
+    {f.type==='saving'&&<Field label="儲蓄範圍"><select className="inp" value={f.scope} onChange={e=>set('scope',e.target.value)}><option value="all">所有銀行與項目</option>{data.funds.map(fu=><option key={fu.id} value={fu.id}>{fundName(fu.id)}</option>)}</select></Field>}
+    {f.type!=='custom'&&<Field label={f.type==='expense'?'上限金額':'目標金額'}><input className="inp" type="number" inputMode="numeric" min="1" value={f.target} onChange={e=>set('target',e.target.value)} placeholder="例如 30000" required/></Field>}
+    <Field label={f.type==='custom'?'挑戰內容':'任務名稱（可留空自動產生）'}><input className="inp" value={f.title} onChange={e=>set('title',e.target.value)} placeholder={f.type==='custom'?'例如：一週不買手搖飲':auto()} maxLength={60}/></Field>
+    <button className="btn bg-sun w-full" disabled={!ok}>貼上任務牆</button>
+  </form></Modal>;
+}
+
+/* ========== 收支紀錄 ========== */
+function Records({data,setData,ym,st,toast}){
+  const defDate=ym===curMonth()?todayStr():`${ym}-01`;
+  const[f,setF]=useState({type:'expense',date:defDate,amount:'',category:'美食',note:''});
+  const[newCat,setNewCat]=useState('');
+  useEffect(()=>{setF(p=>({...p,date:p.date.slice(0,7)===ym?p.date:defDate}))},[ym]);
+  const cats=data.categories[f.type];
+  const set=(k,v)=>setF(p=>({...p,[k]:v,...(k==='type'?{category:data.categories[v][0]}:{})}));
+  const addCat=()=>{const c=newCat.trim();if(!c)return;if(cats.includes(c)){set('category',c);setNewCat('');return}setData(d=>({...d,categories:{...d.categories,[f.type]:[...d.categories[f.type],c]}}));set('category',c);setNewCat('');toast(`新分類「${c}」誕生！`)};
+  const submit=e=>{e.preventDefault();const a=Number(f.amount);if(!(a>0)||!f.date)return;
+    setData(d=>({...d,records:[...d.records,{id:uid(),type:f.type,date:f.date,amount:a,category:f.category,note:f.note.trim()}]}));
+    setF(p=>({...p,amount:'',note:''}));toast(f.type==='income'?'進帳！錢錢仔開心到冒泡':'記下來了，誠實面對錢包是勇者的第一步');};
+  const list=[...st.recs].sort((a,b)=>b.date.localeCompare(a.date));
+  const allCats=data.categories.expense;
+  return <section className="grid gap-5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+    <form onSubmit={submit} className="card p-5 space-y-4 self-start">
+      <h2 className="text-2xl font-bold">記一筆</h2>
+      <div className="grid grid-cols-2 gap-2"><button type="button" className={`btn ${f.type==='expense'?'bg-bub':'bg-white'}`} aria-pressed={f.type==='expense'} onClick={()=>set('type','expense')}>支出</button><button type="button" className={`btn ${f.type==='income'?'bg-mint':'bg-white'}`} aria-pressed={f.type==='income'} onClick={()=>set('type','income')}>收入</button></div>
+      <div className="grid grid-cols-2 gap-3"><Field label="日期"><input className="inp" type="date" value={f.date} onChange={e=>set('date',e.target.value)} required/></Field><Field label="金額"><input className="inp" type="number" inputMode="numeric" min="1" step="any" value={f.amount} onChange={e=>set('amount',e.target.value)} placeholder="0" required/></Field></div>
+      <Field label="分類"><div className="flex flex-wrap gap-2">{cats.map(c=><button type="button" key={c} onClick={()=>set('category',c)} aria-pressed={f.category===c} className="sticker px-3 py-1.5 text-sm font-bold min-h-[40px]" style={{background:f.category===c?(f.type==='expense'?catColor(c,allCats):'#6BCB77'):'#fff'}}>{c}</button>)}</div></Field>
+      <div className="flex gap-2"><input className="inp" value={newCat} onChange={e=>setNewCat(e.target.value)} placeholder="自訂新分類" maxLength={10} aria-label="自訂新分類"/><button type="button" className="btn bg-white shrink-0" onClick={addCat}>新增</button></div>
+      <Field label="備註"><input className="inp" value={f.note} onChange={e=>set('note',e.target.value)} placeholder="例如：深夜拉麵（不後悔）" maxLength={40}/></Field>
+      <button className="btn bg-sun w-full">記帳完成！</button>
+    </form>
+    <div className="card p-5 space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2"><h2 className="text-2xl font-bold">{monthLabel(ym)}明細</h2><p className="text-sm"><span className="text-green-700 font-bold">收入 {money(st.income)}</span>　<span className="text-red-600 font-bold">支出 {money(st.expense)}</span></p></div>
+      {list.length===0?<p className="py-10 text-center text-ink/60">這個月還沒有任何紀錄，帳本白到發光。</p>:
+      <ul className="divide-y-2 divide-dashed divide-ink/20">{list.map(r=><li key={r.id} className="py-2.5 flex items-center gap-3">
+        <span className="sticker px-2 py-0.5 text-xs font-bold shrink-0" style={{background:r.type==='income'?'#C9F2A6':catColor(r.category,allCats)}}>{r.category}</span>
+        <div className="flex-1 min-w-0"><p className="font-bold truncate">{r.note||(r.type==='income'?'收入':'支出')}</p><p className="text-xs text-ink/60">{r.date}</p></div>
+        <span className={`num text-lg ${r.type==='income'?'text-green-700':'text-red-600'}`}>{r.type==='income'?'+':'−'}{Math.round(r.amount).toLocaleString('zh-TW')}</span>
+        <button className="btn bg-white !min-h-[36px] !px-2.5 !py-0 text-sm" aria-label={`刪除 ${r.note||r.category}`} onClick={()=>setData(d=>({...d,records:d.records.filter(x=>x.id!==r.id)}))}>✕</button>
+      </li>)}</ul>}
+    </div>
+  </section>;
+}
+
+/* ========== 支出分析 ========== */
+function Analysis({data,ym,st,toast}){
+  const allCats=data.categories.expense;
+  const items=Object.entries(st.byCat).map(([name,value])=>({name,value,color:catColor(name,allCats)})).sort((a,b)=>b.value-a.value);
+  const diag=diagnose(st);const top=[...st.exp].sort((a,b)=>b.amount-a.amount).slice(0,5);
+  const[preview,setPreview]=useState(null);const[busy,setBusy]=useState(false);
+  const exportPng=async()=>{setBusy(true);try{const r=await renderCard(ym,st,items,diag);setPreview(r);const res=await saveFile(`支出分析圖卡-${ym}.png`,r.blob);
+    toast(res==='declined'?'你取消了下載，圖卡仍可在預覽視窗長按儲存':'圖卡已送出下載！若沒看到檔案，可在預覽圖上長按或右鍵儲存')}catch(e){toast('圖卡生成失敗，再試一次看看')}setBusy(false)};
+  const has=st.exp.length>0;
+  const exportBar=<div className="card p-4 flex flex-col sm:flex-row sm:items-center gap-4" style={{background:'#FFF1A8'}}>
+      <PieIcon/><div className="flex-1"><p className="text-lg font-bold">把這個月的圓餅圖帶走！</p><p className="text-sm">圓餅圖、各分類比例、花費排行和搞怪評語，整合成一張 PNG 圖卡下載。</p></div>
+      <button className="btn bg-bub text-lg !px-5" onClick={exportPng} disabled={busy||!has}>{busy?'圖卡繪製中…':has?'匯出圓餅圖卡（PNG）':'先記一筆支出才能匯出'}</button>
+    </div>;
+  if(!has)return <section className="space-y-5"><h2 className="text-2xl sm:text-3xl font-bold ondark">{monthLabel(ym)}支出分析</h2>{exportBar}<Empty title="本月還沒有支出可以分析" sub="先去「收支紀錄」記幾筆支出，或到「資料百寶箱」載入範例資料，錢錢仔就能畫圓餅圖幫你看診。"/></section>;
+  return <section className="space-y-5">
+    <h2 className="text-2xl sm:text-3xl font-bold ondark">{monthLabel(ym)}支出分析</h2>
+    {exportBar}
+    <div className="grid gap-5 md:grid-cols-2">
+      <div className="card p-5 flex flex-col sm:flex-row items-center gap-5">
+        <div className="shrink-0"><Donut items={items} total={st.expense}/></div>
+        <ul className="w-full space-y-3">{items.map(it=><li key={it.name}><div className="flex justify-between gap-2 text-sm font-bold"><span className="flex items-center gap-2"><i className="inline-block w-4 h-4 border-2 border-ink rounded" style={{background:it.color}}/>{it.name}</span><span className="num">{Math.round(it.value/st.expense*100)}%</span></div><Bar pct={it.value/st.expense*100} color={it.color}/><p className="text-xs text-right num mt-0.5">{money(it.value)}</p></li>)}</ul>
+      </div>
+      <div className="card p-5 bg-bub" style={{background:'#FF8FB5'}}>
+        <div className="flex items-start gap-3"><Coin size={70}/><div><p className="text-sm font-bold">錢錢仔消費診斷</p><p className="text-2xl font-bold">等級：{diag.rank}</p></div></div>
+        <ul className="mt-3 space-y-2">{diag.lines.map((l,i)=><li key={i} className="sticker bg-white px-3 py-2 font-bold">{l}</li>)}</ul>
+        <div className="grid grid-cols-3 gap-2 mt-4 text-center">{[['收入',st.income],['支出',st.expense],['存款',st.saved]].map(([l,v])=><div key={l} className="sticker bg-white p-2"><p className="text-xs font-bold">{l}</p><p className="num text-sm sm:text-base">{Math.round(v).toLocaleString('zh-TW')}</p></div>)}</div>
+      </div>
+    </div>
+    <div className="card p-5"><h3 className="text-xl font-bold mb-3">花費排行榜</h3>
+      <ol className="space-y-2">{top.map((t,i)=><li key={t.id} className="flex items-center gap-3"><span className="sticker num w-10 h-10 grid place-items-center shrink-0" style={{background:['#FFD23F','#fff','#FF9F1C','#fff','#fff'][i]}}>{i+1}</span><span className="sticker px-2 py-0.5 text-xs font-bold shrink-0" style={{background:catColor(t.category,allCats)}}>{t.category}</span><span className="flex-1 truncate font-bold">{t.note||t.category}</span><span className="text-xs text-ink/60 hidden sm:inline">{t.date}</span><span className="num">{money(t.amount)}</span></li>)}</ol>
+    </div>
+    {preview&&<Modal title="分析圖卡預覽" onClose={()=>setPreview(null)}>
+      <img src={preview.url} alt="支出分析圖卡" className="w-full border-[3px] border-ink rounded-xl"/>
+      <p className="text-sm mt-3 text-ink/70">若下載沒有自動開始：手機請長按圖片儲存，電腦可右鍵「另存圖片」。</p>
+      <button className="btn bg-sun w-full mt-3" onClick={async()=>{const r=await saveFile(`支出分析圖卡-${ym}.png`,preview.blob);if(r==='declined')toast('已取消下載')}}>再下載一次</button>
+    </Modal>}
+  </section>;
+}
+
+/* ========== 多銀行儲蓄 ========== */
+function Savings({data,setData,ym,toast}){
+  const[bankName,setBankName]=useState('');
+  const[fund,setFund]=useState({bankId:'',name:'',goal:''});
+  const[dep,setDep]=useState({bankId:'',fundId:'',amount:'',date:ym===curMonth()?todayStr():`${ym}-01`,note:''});
+  const banks=data.banks;const fundsOf=id=>data.funds.filter(f=>f.bankId===id);
+  const fundTotal=id=>sum(data.deposits.filter(x=>x.fundId===id));const bankTotal=id=>sum(data.deposits.filter(x=>x.bankId===id));
+  useEffect(()=>{if(!banks.find(b=>b.id===fund.bankId)&&banks[0])setFund(p=>({...p,bankId:banks[0].id}));
+    if(!banks.find(b=>b.id===dep.bankId)&&banks[0])setDep(p=>({...p,bankId:banks[0].id,fundId:''}))},[banks]);
+  useEffect(()=>{const fs=fundsOf(dep.bankId);if(!fs.find(f=>f.id===dep.fundId))setDep(p=>({...p,fundId:fs[0]?fs[0].id:''}))},[dep.bankId,data.funds]);
+  useEffect(()=>{setDep(p=>({...p,date:p.date.slice(0,7)===ym?p.date:(ym===curMonth()?todayStr():`${ym}-01`)}))},[ym]);
+  const addBank=e=>{e.preventDefault();const n=bankName.trim();if(!n)return;setData(d=>({...d,banks:[...d.banks,{id:uid(),name:n,color:BANK_COLORS[d.banks.length%BANK_COLORS.length]}]}));setBankName('');toast(`「${n}」開張大吉！`)};
+  const addFund=e=>{e.preventDefault();if(!fund.bankId||!fund.name.trim())return;setData(d=>({...d,funds:[...d.funds,{id:uid(),bankId:fund.bankId,name:fund.name.trim(),goal:Number(fund.goal)||0}]}));setFund(p=>({...p,name:'',goal:''}));toast('新的儲蓄項目建立好了')};
+  const addDep=e=>{e.preventDefault();const a=Number(dep.amount);if(!(a>0)||!dep.fundId)return;setData(d=>({...d,deposits:[...d.deposits,{id:uid(),bankId:dep.bankId,fundId:dep.fundId,amount:a,date:dep.date,note:dep.note.trim()}]}));setDep(p=>({...p,amount:'',note:''}));toast('叮咚！存款入帳，撲滿笑開懷')};
+  const delBank=id=>setData(d=>({...d,banks:d.banks.filter(b=>b.id!==id),funds:d.funds.filter(f=>f.bankId!==id),deposits:d.deposits.filter(x=>x.bankId!==id)}));
+  const delFund=id=>setData(d=>({...d,funds:d.funds.filter(f=>f.id!==id),deposits:d.deposits.filter(x=>x.fundId!==id)}));
+  const monthDeps=data.deposits.filter(x=>x.date.slice(0,7)===ym).sort((a,b)=>b.date.localeCompare(a.date));
+  const nameOf=(arr,id)=>(arr.find(x=>x.id===id)||{}).name||'（已刪除）';
+  const grand=sum(data.deposits);
+  return <section className="space-y-5">
+    <div className="flex flex-wrap items-end justify-between gap-3"><h2 className="text-2xl sm:text-3xl font-bold ondark">多銀行 × 多項目儲蓄</h2><p className="sticker bg-sky px-4 py-2 font-bold">全部存款 <span className="num text-xl">{money(grand)}</span></p></div>
+    {banks.length===0?<Empty title="還沒有任何銀行" sub="先建立一間銀行（例如：小豬銀行），再幫它加上旅遊基金、緊急預備金等儲蓄項目。"/>:
+    <div className="grid gap-5 md:grid-cols-2">{banks.map(b=><article key={b.id} className="card overflow-hidden">
+      <header className="p-4 border-b-[3px] border-ink flex items-center justify-between gap-2" style={{background:b.color}}><div><h3 className="text-xl font-bold">{b.name}</h3><p className="num text-2xl">{money(bankTotal(b.id))}</p></div><ConfirmBtn className="text-sm !min-h-[36px] !py-1" ask="連同項目一起刪？" onConfirm={()=>delBank(b.id)}>刪除銀行</ConfirmBtn></header>
+      <ul className="p-4 space-y-4">{fundsOf(b.id).length===0&&<li className="text-ink/60 text-sm">這間銀行還沒有儲蓄項目。</li>}
+        {fundsOf(b.id).map(f=>{const t=fundTotal(f.id),p=f.goal?t/f.goal*100:0;return <li key={f.id}>
+          <div className="flex justify-between gap-2 items-center"><span className="font-bold">{f.name}</span><span className="flex items-center gap-2">{f.goal>0&&<span className="num text-sm">{Math.round(p)}%</span>}<button className="text-xs underline text-ink/60 min-h-[32px]" onClick={()=>delFund(f.id)} aria-label={`刪除 ${f.name}`}>刪除</button></span></div>
+          <Bar pct={f.goal?p:100} color={p>=100?'#FFD23F':'#4D96FF'}/>
+          <p className="text-xs num mt-1">{money(t)}{f.goal>0?` / ${money(f.goal)}`:'（未設目標）'}{p>=100&&f.goal>0?'　目標達成！':''}</p>
+        </li>})}</ul>
+    </article>)}</div>}
+    <div className="grid gap-5 lg:grid-cols-3">
+      <form onSubmit={addDep} className="card p-5 space-y-3" style={{background:'#E3F0FF'}}><h3 className="text-xl font-bold">存一筆錢</h3>
+        {data.funds.length===0?<p className="text-sm text-ink/70">先建立銀行與儲蓄項目，才能存錢喔。</p>:<>
+        <Field label="存入哪間銀行"><select className="inp" value={dep.bankId} onChange={e=>setDep(p=>({...p,bankId:e.target.value}))}>{banks.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label="儲蓄項目"><select className="inp" value={dep.fundId} onChange={e=>setDep(p=>({...p,fundId:e.target.value}))}>{fundsOf(dep.bankId).length===0&&<option value="">（此銀行尚無項目）</option>}{fundsOf(dep.bankId).map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></Field>
+        <div className="grid grid-cols-2 gap-3"><Field label="金額"><input className="inp" type="number" inputMode="numeric" min="1" value={dep.amount} onChange={e=>setDep(p=>({...p,amount:e.target.value}))} required/></Field><Field label="日期"><input className="inp" type="date" value={dep.date} onChange={e=>setDep(p=>({...p,date:e.target.value}))} required/></Field></div>
+        <input className="inp" value={dep.note} onChange={e=>setDep(p=>({...p,note:e.target.value}))} placeholder="備註（選填）" aria-label="存款備註" maxLength={30}/>
+        <button className="btn bg-sky w-full" disabled={!dep.fundId}>存進去！</button></>}
+      </form>
+      <form onSubmit={addFund} className="card p-5 space-y-3"><h3 className="text-xl font-bold">新增儲蓄項目</h3>
+        {banks.length===0?<p className="text-sm text-ink/70">請先在右邊建立銀行。</p>:<>
+        <Field label="所屬銀行"><select className="inp" value={fund.bankId} onChange={e=>setFund(p=>({...p,bankId:e.target.value}))}>{banks.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label="項目名稱"><input className="inp" value={fund.name} onChange={e=>setFund(p=>({...p,name:e.target.value}))} placeholder="例如：旅遊基金" maxLength={20} required/></Field>
+        <Field label="目標金額（選填）"><input className="inp" type="number" inputMode="numeric" min="0" value={fund.goal} onChange={e=>setFund(p=>({...p,goal:e.target.value}))} placeholder="30000"/></Field>
+        <button className="btn bg-mint w-full">建立項目</button></>}
+      </form>
+      <form onSubmit={addBank} className="card p-5 space-y-3"><h3 className="text-xl font-bold">新增銀行</h3>
+        <Field label="銀行名稱"><input className="inp" value={bankName} onChange={e=>setBankName(e.target.value)} placeholder="例如：A 銀行、小豬銀行" maxLength={20} required/></Field>
+        <button className="btn bg-sun w-full">開一間銀行</button>
+      </form>
+    </div>
+    <div className="card p-5"><h3 className="text-xl font-bold mb-2">{monthLabel(ym)}存款紀錄</h3>
+      {monthDeps.length===0?<p className="text-ink/60 py-4">這個月還沒有存錢紀錄，撲滿在角落畫圈圈。</p>:
+      <ul className="divide-y-2 divide-dashed divide-ink/20">{monthDeps.map(x=><li key={x.id} className="py-2 flex items-center gap-3"><span className="text-xs text-ink/60 w-[84px] shrink-0">{x.date}</span><span className="flex-1 min-w-0 truncate font-bold">{nameOf(banks,x.bankId)}－{nameOf(data.funds,x.fundId)}{x.note?`（${x.note}）`:''}</span><span className="num text-sky-700">+{Math.round(x.amount).toLocaleString('zh-TW')}</span><button className="btn bg-white !min-h-[36px] !px-2.5 !py-0 text-sm" aria-label="刪除這筆存款" onClick={()=>setData(d=>({...d,deposits:d.deposits.filter(y=>y.id!==x.id)}))}>✕</button></li>)}</ul>}
+    </div>
+  </section>;
+}
+
+/* ========== 資料管理 ========== */
+function DataPanel({data,setData,toast}){
+  const[text,setText]=useState('');const fileRef=useRef(null);
+  const exportJson=async()=>{const s=JSON.stringify(data,null,2);const r=await saveFile(`錢錢闖關備份-${todayStr()}.json`,new Blob([s],{type:'application/json'}));setText(s);toast(r==='declined'?'已取消下載；備份內容也放在下方文字框，可直接複製':'備份已匯出！下方文字框也有一份可複製')};
+  const doImport=raw=>{try{const obj=JSON.parse(raw);if(!obj||!Array.isArray(obj.records))throw 0;setData(normalize(obj));toast('備份匯入成功，時光機啟動！')}catch(e){toast('這份 JSON 看起來怪怪的，匯入失敗')}};
+  const copy=async()=>{try{await navigator.clipboard.writeText(text);toast('已複製到剪貼簿')}catch(e){toast('無法自動複製，請手動全選文字')}};
+  const counts=[['收支紀錄',data.records.length],['銀行',data.banks.length],['儲蓄項目',data.funds.length],['存款紀錄',data.deposits.length],['有任務的月份',Object.values(data.missions).filter(l=>l.length).length]];
+  return <section className="grid gap-5 md:grid-cols-2">
+    <div className="card p-5 space-y-4"><h2 className="text-2xl font-bold">資料百寶箱</h2>
+      <p className="text-ink/70">所有任務牆、收支、銀行與儲蓄設定都會自動存在這台裝置的瀏覽器（localStorage）裡。</p>
+      <div className="flex flex-wrap gap-2">{counts.map(([l,n])=><span key={l} className="sticker bg-white px-3 py-1 text-sm font-bold">{l} <span className="num">{n}</span></span>)}</div>
+      <div className="flex flex-wrap gap-3">
+        <ConfirmBtn className="!bg-sun" ask="會覆蓋目前資料，再按一次" onConfirm={()=>{setData(sampleData());toast('趣味範例資料載入完成，去任務牆看看！')}}>載入趣味範例資料</ConfirmBtn>
+        <ConfirmBtn ask="真的要全部清空？" onConfirm={()=>{setData(emptyData());toast('一切歸零，重新出發！')}}>清空所有資料</ConfirmBtn>
+      </div>
+      <h3 className="text-lg font-bold pt-2">支出分類</h3>
+      <div className="flex flex-wrap gap-2">{data.categories.expense.map(c=><span key={c} className="sticker px-3 py-1 text-sm font-bold flex items-center gap-2" style={{background:catColor(c,data.categories.expense)}}>{c}{!BASE_COLORS[c]&&<button aria-label={`移除分類 ${c}`} onClick={()=>setData(d=>({...d,categories:{...d.categories,expense:d.categories.expense.filter(x=>x!==c)}}))}>✕</button>}</span>)}</div>
+      <p className="text-xs text-ink/60">移除分類不會刪除已記錄的支出；「美食／娛樂／必要支出」為固定主分類。</p>
+    </div>
+    <div className="card p-5 space-y-3"><h2 className="text-2xl font-bold">備份與還原</h2>
+      <div className="flex flex-wrap gap-2"><button className="btn bg-sky" onClick={exportJson}>匯出 JSON 備份</button><button className="btn bg-white" onClick={()=>fileRef.current&&fileRef.current.click()}>從檔案匯入</button>
+        <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>doImport(String(rd.result));rd.readAsText(f);e.target.value=''}}/></div>
+      <textarea className="inp font-mono text-xs h-48" value={text} onChange={e=>setText(e.target.value)} placeholder="匯出後備份 JSON 會出現在這裡；也可以把 JSON 貼進來再按「貼上匯入」。" aria-label="JSON 備份內容"/>
+      <div className="flex flex-wrap gap-2"><button className="btn bg-white" onClick={copy} disabled={!text}>複製</button><ConfirmBtn ask="會覆蓋目前資料，再按一次" onConfirm={()=>doImport(text)}>貼上匯入</ConfirmBtn></div>
+    </div>
+  </section>;
+}
+
+/* ========== 鼓勵彈窗 ========== */
+function Celebrate({queue,onNext}){
+  const m=queue[0];const line=useMemo(()=>CHEERS[Math.floor(Math.random()*CHEERS.length)],[m&&m.id]);
+  const bits=useMemo(()=>Array.from({length:46},(_,i)=>({l:Math.random()*100,d:2+Math.random()*2.5,dl:Math.random()*.8,c:['#FFD23F','#FF6B9D','#4D96FF','#6BCB77','#C77DFF'][i%5],r:Math.random()>.5?'50%':'3px'})),[m&&m.id]);
+  if(!m)return null;const meta=TYPE_META[m.type]||TYPE_META.custom;
+  return <div className="fixed inset-0 z-50 bg-ink/60 grid place-items-center p-4" onClick={onNext}>
+    <div className="confetti fixed inset-0 pointer-events-none overflow-hidden">{bits.map((b,i)=><i key={i} style={{left:b.l+'%',background:b.c,borderRadius:b.r,animationDuration:b.d+'s',animationDelay:b.dl+'s'}}/>)}</div>
+    <div className="card wobble relative max-w-sm w-full p-6 text-center" style={{background:'#FFF1A8'}} onClick={e=>e.stopPropagation()} role="alertdialog" aria-label="任務達成">
+      <div className="flex justify-center -mt-20"><Coin size={130} party className="bounce"/></div>
+      <p className="sticker inline-block px-4 py-1 font-bold -rotate-3 mt-1" style={{background:meta.color}}>{meta.name}破關！</p>
+      <h2 className="text-3xl font-bold mt-3 leading-tight">{line}</h2>
+      <p className="mt-3 font-bold sticker bg-white px-3 py-2">{m.title}</p>
+      {queue.length>1&&<p className="text-sm mt-2">還有 {queue.length-1} 個任務也破關了！</p>}
+      <button className="btn bg-bub w-full mt-4 text-lg" onClick={onNext} autoFocus>{queue.length>1?'下一個好消息':'繼續闖關！'}</button>
+    </div></div>;
+}
+
+/* ========== 主程式 ========== */
+const TABS=[['quest','任務牆'],['records','收支紀錄'],['analysis','支出分析・圓餅圖'],['savings','儲蓄銀行'],['data','資料百寶箱']];
+function App(){
+  const[data,setData]=useState(loadData);const[ym,setYm]=useState(curMonth());
+  const[tab,setTab]=useState(()=>{const h=location.hash.slice(1);return TABS.some(t=>t[0]===h)?h:'quest'});
+  const[queue,setQueue]=useState([]);const[msg,setMsg]=useState('');
+  const toastT=useRef(null);const toast=useCallback(t=>{setMsg(t);clearTimeout(toastT.current);toastT.current=setTimeout(()=>setMsg(''),3200)},[]);
+  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}},[data]);
+  useEffect(()=>{try{history.replaceState(null,'','#'+tab)}catch(e){}},[tab]);
+  const st=useMemo(()=>monthStats(data,ym),[data,ym]);
+  // 偵測任務達成 → 跳出鼓勵彈窗
+  useEffect(()=>{const list=data.missions[ym]||[];let changed=false;const fresh=[];
+    const next=list.map(m=>{const a=evalMission(m,st,ym).achieved;if(a&&!m.celebrated){changed=true;fresh.push(m);return{...m,celebrated:true}}if(!a&&m.celebrated&&m.type!=='custom'){changed=true;return{...m,celebrated:false}}if(!a&&m.celebrated&&m.type==='custom'&&!m.done){changed=true;return{...m,celebrated:false}}return m});
+    if(changed){setData(d=>({...d,missions:{...d.missions,[ym]:next}}));if(fresh.length)setQueue(q=>[...q,...fresh])}},[data,ym,st]);
+  const isNow=ym===curMonth();
+  return <div className="min-h-screen pb-16">
+    <header className="px-4 sm:px-8 pt-6 pb-4 max-w-[1240px] mx-auto">
+      <div className="card p-4 sm:p-5 flex flex-col md:flex-row md:items-center gap-4" style={{background:'#FFD23F'}}>
+        <div className="flex items-center gap-3 md:flex-1"><Coin size={84} className="bounce shrink-0"/><div><h1 className="text-3xl sm:text-4xl font-bold leading-tight" style={{fontFamily:'Huninn,"Noto Sans TC",sans-serif'}}>錢錢闖關大冒險</h1><p className="font-bold text-ink/80">記帳像闖關，存錢像打寶，月底一起破關！</p></div></div>
+        <div className="flex items-center gap-2 justify-center">
+          <button className="btn bg-white !px-3" onClick={()=>setYm(addMonth(ym,-1))} aria-label="上個月">◀</button>
+          <div className="sticker bg-white px-4 py-2 text-center min-w-[150px]"><p className="text-xl font-bold whitespace-nowrap">{monthLabel(ym)}</p>{!isNow&&<button className="text-xs underline" onClick={()=>setYm(curMonth())}>回到本月</button>}{isNow&&<p className="text-xs">本月</p>}</div>
+          <button className="btn bg-white !px-3" onClick={()=>setYm(addMonth(ym,1))} aria-label="下個月">▶</button>
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-3 mt-4">{[['本月收入',st.income,'#C9F2A6'],['本月支出',st.expense,'#FFB4C8'],['本月存款',st.saved,'#A8DAFF']].map(([l,v,c],i)=><div key={l} className="sticker p-2 sm:p-3" style={{background:c,transform:`rotate(${[-1,1,-.5][i]}deg)`}}><p className="text-xs sm:text-sm font-bold">{l}</p><p className="num text-base sm:text-2xl">{Math.round(v).toLocaleString('zh-TW')}</p></div>)}</div>
+      <nav className="scroll mt-5 -mx-1 px-1 pb-2" aria-label="功能分頁"><div className="flex gap-3 w-max" role="tablist">{TABS.map(([k,l])=><button key={k} role="tab" aria-selected={tab===k} className="btn tab bg-white" onClick={()=>setTab(k)}>{l}</button>)}</div></nav>
+    </header>
+    <main className="px-4 sm:px-8 max-w-[1240px] mx-auto">
+      {tab==='quest'&&<MissionWall data={data} setData={setData} ym={ym} st={st} toast={toast}/>}
+      {tab==='records'&&<Records data={data} setData={setData} ym={ym} st={st} toast={toast}/>}
+      {tab==='analysis'&&<Analysis data={data} ym={ym} st={st} toast={toast}/>}
+      {tab==='savings'&&<Savings data={data} setData={setData} ym={ym} toast={toast}/>}
+      {tab==='data'&&<DataPanel data={data} setData={setData} toast={toast}/>}
+      {data.records.length===0&&data.banks.length===0&&tab!=='data'&&<p className="text-center mt-6 ondark"><button className="underline font-bold" onClick={()=>setTab('data')}>想先玩玩看？到「資料百寶箱」載入趣味範例資料</button></p>}
+    </main>
+    {msg&&<div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] sticker bg-white px-4 py-3 font-bold max-w-[92vw] text-center wobble" role="status">{msg}</div>}
+    <Celebrate queue={queue} onNext={()=>setQueue(q=>q.slice(1))}/>
+  </div>;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
