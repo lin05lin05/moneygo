@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>錢錢闖關大冒險</title>
-<meta name="version" content="1.7.1">
+<meta name="version" content="1.9.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
@@ -100,7 +100,7 @@ function normalize(d){
     categories:{expense:exp,income:Array.isArray(cats.income)?cats.income.map(String):e.categories.income},
     banks:Array.isArray(d.banks)?d.banks.map((b,i)=>({id:String(b.id||uid()),name:String(b.name||'無名銀行'),color:b.color||BANK_COLORS[i%BANK_COLORS.length]})):[],
     funds:Array.isArray(d.funds)?d.funds.map(f=>({id:String(f.id||uid()),bankId:String(f.bankId),name:String(f.name||'備用金')})):[],
-    deposits:Array.isArray(d.deposits)?d.deposits.filter(x=>x&&!isNaN(x.amount)).map(x=>({id:String(x.id||uid()),bankId:String(x.bankId),fundId:String(x.fundId),amount:Number(x.amount),date:String(x.date),note:String(x.note||''),...(x.walletId?{walletId:String(x.walletId)}:{})})):[],
+    deposits:Array.isArray(d.deposits)?d.deposits.filter(x=>x&&!isNaN(x.amount)).map(x=>({id:String(x.id||uid()),bankId:String(x.bankId),...(x.fundId?{fundId:String(x.fundId)}:{}),amount:Number(x.amount),date:String(x.date),note:String(x.note||''),...(x.walletId?{walletId:String(x.walletId)}:{}),...(x.source?{source:String(x.source)}:{}),item:String(x.item||((d.funds||[]).find(f=>f.id===x.fundId)||{}).name||'一般存款')})):[],
     missions:d.missions&&typeof d.missions==='object'?Object.fromEntries(Object.entries(d.missions).map(([k,v])=>[k,Array.isArray(v)?v.map(m=>({id:String(m.id||uid()),type:m.type,title:String(m.title||''),target:Number(m.target)||0,scope:String(m.scope||'all'),done:!!m.done,celebrated:!!m.celebrated})):[]])):{}
   };
 }
@@ -132,16 +132,15 @@ function sampleData(){
   const T=(ym,day,from,to,amount,amountIn,note)=>({id:uid(),date:d(ym,day),from:from.id,to:to.id,amount,amountIn:amountIn??amount,note});
   const transfers=[T(P,1,wBank,wCash,3000,null,'ATM 領錢'),T(P,15,wBank,wLine,1500,null,'LINE Pay 儲值'),T(C,3,wBank,wCash,2000,null,'ATM 領錢'),T(C,4,wBank,wLine,1500,null,'LINE Pay 儲值'),T(C,10,wBank,wCard,5130,null,'繳上月卡費'),T(C,12,wBank,wUsd,3200,100,'換美金')];
   const b1={id:uid(),name:'小豬銀行',color:BANK_COLORS[0]},b2={id:uid(),name:'鯨魚銀行',color:BANK_COLORS[1]};
-  const f1={id:uid(),bankId:b1.id,name:'備用金'},f2={id:uid(),bankId:b1.id,name:'緊急備用金'},f3={id:uid(),bankId:b2.id,name:'投資'},f4={id:uid(),bankId:b2.id,name:'美金'};
-  const D=(f,ym,day,amount,note)=>({id:uid(),bankId:f.bankId,fundId:f.id,amount,date:d(ym,day),note,walletId:wBank.id});
-  const deposits=[D(f1,P,3,3000,'日常週轉'),D(f2,P,3,5000,''),D(f3,P,21,2000,'獎金丟 ETF'),D(f1,C,2,2500,''),D(f2,C,2,4000,'穩穩的'),D(f3,C,9,1000,'定期定額'),D(f4,C,10,500,'換美金等出國')];
+  const D=(b,ym,day,amount,item,note='')=>({id:uid(),bankId:b.id,amount,item,date:d(ym,day),note,walletId:wBank.id});
+  const deposits=[D(b1,P,3,8000,'緊急備用金'),D(b2,P,21,2000,'投資','獎金存起來'),D(b1,C,2,4000,'緊急備用金','每月固定存'),D(b1,C,2,2500,'旅遊基金'),D(b2,C,9,1000,'投資','定期定額'),D(b2,C,10,500,'美金','換美金等出國'),D(b1,C,15,-1500,'旅遊基金','訂機票')];
   const M=(type,title,target,scope,extra={})=>({id:uid(),type,title,target,scope,done:false,celebrated:false,...extra});
   const missions={
     [C]:[M('income','本月收入衝到 NT$ 24,000',24000,'all'),M('expense','「美食」花費不超過 NT$ 3,000',3000,'美食'),M('expense','總支出守在 NT$ 22,000 以內',22000,'all'),M('saving','本月存進 NT$ 10,000',10000,'all'),M('custom','一週自己帶便當 3 天',0,'all'),M('custom','取消一個沒在用的訂閱',0,'all',{done:true,celebrated:true})],
     [P]:[M('income','收入達到 NT$ 44,000',44000,'all',{celebrated:true}),M('expense','「娛樂」不超過 NT$ 2,500',2500,'娛樂',{celebrated:true}),M('saving','存進 NT$ 8,000',8000,'all',{celebrated:true})]
   };
   const e=emptyData();
-  return{...e,records,categories:{expense:[...e.categories.expense,'寵物'],income:e.categories.income},banks:[b1,b2],funds:[f1,f2,f3,f4],deposits,missions,wallets:[wCash,wBank,wUsd,wLine,wCard],mig2:true,payWallet,transfers};
+  return{...e,records,categories:{expense:[...e.categories.expense,'寵物'],income:e.categories.income},banks:[b1,b2],funds:[],deposits,missions,wallets:[wCash,wBank,wUsd,wLine,wCard],mig2:true,payWallet,transfers};
 }
 
 /* ========== 計算 ========== */
@@ -171,6 +170,46 @@ function walletFlow(data,w,from='',to='9999'){
   return{inflow:inc+tin+depBack,outflow:exp+tout+depOut,net:inc+tin+depBack-exp-tout-depOut};
 }
 const walletBalance=(data,w)=>w.start+walletFlow(data,w).net;
+// 明細：回傳依日期排序（新到舊）並附上當下餘額的列表
+function withRunning(start,rows){const asc=[...rows].sort((a,b)=>a.date.localeCompare(b.date)||(a.o||0)-(b.o||0));let bal=start;asc.forEach(r=>{bal+=r.delta;r.bal=bal});return asc.reverse()}
+function walletLedger(data,w){
+  const wn=id=>((data.wallets||[]).find(x=>x.id===id)||{}).name||'（已刪除）',bn=id=>(data.banks.find(x=>x.id===id)||{}).name||'（已刪除）';
+  const rows=[];
+  data.records.filter(r=>r.walletId===w.id).forEach(r=>{const a=r.walletAmt??r.amount;rows.push({src:['records',r.id],id:'r'+r.id,date:r.date,kind:r.type==='income'?'收入':'支出',desc:`${r.category}${r.note?`・${r.note}`:''}`,delta:r.type==='income'?a:-a})});
+  (data.transfers||[]).forEach(t=>{if(t.from===w.id)rows.push({src:['transfers',t.id],id:'to'+t.id,date:t.date,kind:'轉出',desc:`轉到 ${wn(t.to)}${t.note?`・${t.note}`:''}`,delta:-t.amount});if(t.to===w.id)rows.push({src:['transfers',t.id],id:'ti'+t.id,date:t.date,kind:'轉入',desc:`從 ${wn(t.from)} 轉入${t.note?`・${t.note}`:''}`,delta:t.amountIn})});
+  data.deposits.filter(x=>x.walletId===w.id).forEach(x=>rows.push({src:['deposits',x.id],id:'d'+x.id,date:x.date,kind:x.amount>=0?'存入銀行':'銀行提領',desc:`${x.amount>=0?'存進':'從'} ${bn(x.bankId)}－${x.item||'一般存款'}${x.amount>=0?'':' 提領'}${x.note?`・${x.note}`:''}`,delta:-x.amount}));
+  return withRunning(w.start,rows);
+}
+// 存款來源／提領去處的文字
+function depSource(data,x){const w=x.walletId&&((data.wallets||[]).find(y=>y.id===x.walletId)||{}).name;return w||(x.walletId?'（已刪除的錢包）':x.source||'未記錄')}
+function bankLedger(data,b){
+  const wn=id=>((data.wallets||[]).find(x=>x.id===id)||{}).name;
+  const rows=data.deposits.filter(x=>x.bankId===b.id).map(x=>({src:['deposits',x.id],id:'d'+x.id,date:x.date,kind:x.amount>=0?'存入':'提領',desc:`${x.item||'一般存款'}・${x.amount>=0?`從「${depSource(data,x)}」存入`:`提領到「${depSource(data,x)}」`}${x.note?`・${x.note}`:''}`,delta:x.amount}));
+  return withRunning(0,rows);
+}
+const KIND_COLORS={'收入':'#C9F2A6','支出':'#FFB4C8','轉入':'#A8DAFF','轉出':'#FFE08A','存入銀行':'#D9C2FF','銀行提領':'#B5F0E6','存入':'#C9F2A6','提領':'#FFE08A'};
+function LedgerModal({title,color,balance,rows,cur='TWD',onClose,startLabel,startVal,note,month,setData}){
+  const[only,setOnly]=useState(month||curMonth());const[delId,setDelId]=useState(null);
+  const months=[...new Set([only==='all'?null:only,...rows.map(r=>r.date.slice(0,7))].filter(Boolean))].sort().reverse();
+  const shown=only==='all'?rows:rows.filter(r=>r.date.slice(0,7)===only);
+  const inSum=sum(shown.filter(r=>r.delta>0),r=>r.delta),outSum=-sum(shown.filter(r=>r.delta<0),r=>r.delta);
+  const f=n=>fmtCur(Math.abs(n),cur);
+  return <Modal title={`${title} 明細`} onClose={onClose}>
+    <div className="sticker p-3 mb-3" style={{background:color}}><p className="text-xs font-bold">目前{balance<0?'（負數）':''}餘額</p><p className={`num text-3xl ${balance<0?'text-red-600':''}`}>{balance<0?'−':''}{f(balance)}</p>{note&&<p className="text-xs mt-1">{note}</p>}</div>
+    <div className="flex flex-wrap gap-2 items-center mb-2"><select className="inp !w-auto !min-h-[40px] !py-1" value={only} onChange={e=>setOnly(e.target.value)} aria-label="篩選月份"><option value="all">全部月份</option>{months.map(m=><option key={m} value={m}>{monthLabel(m)}</option>)}</select>
+      <span className="text-sm font-bold text-green-700">轉入／收入 +{f(inSum)}</span><span className="text-sm font-bold text-red-600">轉出／支出 −{f(outSum)}</span></div>
+    {shown.length===0?<p className="py-6 text-center text-ink/60">{only==='all'?'還沒有任何進出紀錄。':`${monthLabel(only)}沒有進出紀錄，可以從上方選單換其他月份。`}</p>:
+    <ul className="divide-y-2 divide-dashed divide-ink/20">{shown.map((r,i)=>{const nm=r.date.slice(0,7),prev=i>0?shown[i-1].date.slice(0,7):'';return <li key={r.id} className="py-2">
+      {only==='all'&&nm!==prev&&<p className="text-xs font-bold bg-ink/5 rounded px-2 py-0.5 mb-1">{monthLabel(nm)}</p>}
+      <div className="flex items-center gap-2"><span className="text-xs text-ink/60 w-[42px] shrink-0">{shortDate(r.date)}</span>
+        <span className="sticker !shadow-none !border-2 px-1.5 text-[11px] font-bold shrink-0" style={{background:KIND_COLORS[r.kind]||'#eee'}}>{r.kind}</span>
+        <span className="flex-1 min-w-0 truncate text-sm font-bold">{r.desc}</span>
+        <span className="text-right shrink-0"><span className={`num block ${r.delta<0?'text-red-600':'text-green-700'}`}>{r.delta<0?'−':'+'}{fmtCur(Math.abs(r.delta),cur).replace('NT$ ','')}</span><span className="text-[11px] text-ink/60 num">餘 {r.bal<0?'−':''}{Math.abs(Math.round(r.bal*100)/100).toLocaleString('zh-TW')}</span></span>
+        {setData&&r.src&&(delId===r.id?<button className="btn bg-bub !min-h-[32px] !px-2 !py-0 text-xs shrink-0" onClick={()=>{const[k,id]=r.src;setData(d=>({...d,[k]:(d[k]||[]).filter(x=>x.id!==id)}));setDelId(null)}}>確定刪</button>
+          :<button className="btn bg-white !min-h-[32px] !px-2 !py-0 text-xs shrink-0" aria-label="刪除這筆" onClick={()=>setDelId(r.id)}>✕</button>)}</div></li>})}</ul>}
+    {startLabel&&<p className="text-xs mt-3 sticker bg-white px-3 py-1.5">{startLabel}：<span className="num">{startVal}</span></p>}
+  </Modal>;
+}
 // 每週分析：依「實際入帳／消費日期」計算，週一到週日
 function weekStats(data,ws){
   const we=addDays(ws,6),inR=d=>d>=ws&&d<=we;
@@ -187,7 +226,7 @@ function evalMission(m,st,ym){
   let cur=0;
   if(m.type==='income')cur=st.income;
   if(m.type==='expense')cur=m.scope==='all'?st.expense:(st.byCat[m.scope]||0);
-  if(m.type==='saving')cur=m.scope==='all'?st.saved:sum(st.deps.filter(x=>x.fundId===m.scope));
+  if(m.type==='saving')cur=m.scope==='all'?st.saved:sum(st.deps.filter(x=>x.bankId===m.scope||x.fundId===m.scope));
   const t=m.target||1,pct=Math.min(100,cur/t*100);
   if(m.type==='expense'){
     const over=cur>t,ended=ym<now,achieved=ended&&!over;
@@ -370,7 +409,7 @@ function MissionWall({data,setData,ym,st,toast}){
 function MissionForm({data,onClose,onSave}){
   const[f,setF]=useState({type:'income',target:'',scope:'all',title:''});
   const set=(k,v)=>setF(p=>({...p,[k]:v,...(k==='type'?{scope:'all'}:{})}));
-  const fundName=id=>{const fu=data.funds.find(x=>x.id===id);const b=fu&&data.banks.find(x=>x.id===fu.bankId);return fu?`${b?b.name+'－':''}${fu.name}`:''};
+  const fundName=id=>(data.banks.find(x=>x.id===id)||{}).name||'';
   const auto=()=>{const t=money(Number(f.target));
     if(f.type==='income')return`本月收入衝到 ${t}`;
     if(f.type==='expense')return f.scope==='all'?`總支出守在 ${t} 以內`:`「${f.scope}」花費不超過 ${t}`;
@@ -382,7 +421,7 @@ function MissionForm({data,onClose,onSave}){
     <div className="grid grid-cols-2 gap-2">{Object.entries(TYPE_META).map(([k,v])=><button type="button" key={k} className="btn text-sm" style={{background:f.type===k?v.color:'#fff'}} aria-pressed={f.type===k} onClick={()=>set('type',k)}>{v.name}</button>)}</div>
     <p className="text-sm text-ink/70">{{income:'本月收入達到指定金額就破關。',expense:'本月總支出或某分類支出不超過上限，月底沒爆就破關。',saving:'本月新增存款達到目標就破關，可指定儲蓄項目。',custom:'任何理財小挑戰，完成後手動打勾。'}[f.type]}</p>
     {f.type==='expense'&&<Field label="控制範圍"><select className="inp" value={f.scope} onChange={e=>set('scope',e.target.value)}><option value="all">本月總支出</option>{data.categories.expense.map(c=><option key={c} value={c}>分類：{c}</option>)}</select></Field>}
-    {f.type==='saving'&&<Field label="儲蓄範圍"><select className="inp" value={f.scope} onChange={e=>set('scope',e.target.value)}><option value="all">所有銀行與項目</option>{data.funds.map(fu=><option key={fu.id} value={fu.id}>{fundName(fu.id)}</option>)}</select></Field>}
+    {f.type==='saving'&&<Field label="儲蓄範圍"><select className="inp" value={f.scope} onChange={e=>set('scope',e.target.value)}><option value="all">所有儲蓄銀行</option>{data.banks.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
     {f.type!=='custom'&&<Field label={f.type==='expense'?'上限金額':'目標金額'}><input className="inp" type="number" inputMode="numeric" min="1" value={f.target} onChange={e=>set('target',e.target.value)} placeholder="例如 30000" required/></Field>}
     <Field label={f.type==='custom'?'挑戰內容':'任務名稱（可留空自動產生）'}><input className="inp" value={f.title} onChange={e=>set('title',e.target.value)} placeholder={f.type==='custom'?'例如：一週不買手搖飲':auto()} maxLength={60}/></Field>
     <button className="btn bg-sun w-full" disabled={!ok}>貼上任務牆</button>
@@ -524,7 +563,7 @@ function Analysis({data,ym,st,toast}){
     <div className="grid gap-5 md:grid-cols-2">
       <div className="card p-5"><h3 className="text-xl font-bold mb-3">付款方式</h3><BarRows rows={payRows} total={S.expense} colorOf={p=>payColor(p,pays)}/></div>
       {monthWeekCard||<div className="card p-5"><h3 className="text-xl font-bold mb-3">本週收入與存款</h3>
-        {S.inc.length+S.deps.length===0?<p className="text-ink/60">這週還沒有收入或存款紀錄。</p>:<ul className="space-y-2">{[...S.inc.map(r=>({id:r.id,date:r.date,t:r.note||r.category,v:r.amount,c:'#C9F2A6'})),...S.deps.map(x=>({id:x.id,date:x.date,t:`存入 ${(data.funds.find(f=>f.id===x.fundId)||{}).name||''}`,v:x.amount,c:'#A8DAFF'}))].sort((a,b)=>a.date.localeCompare(b.date)).map(x=><li key={x.id} className="flex items-center gap-3"><span className="sticker px-2 py-0.5 text-xs font-bold shrink-0" style={{background:x.c}}>{shortDate(x.date)}</span><span className="flex-1 truncate font-bold">{x.t}</span><span className="num">{money(x.v)}</span></li>)}</ul>}</div>}
+        {S.inc.length+S.deps.length===0?<p className="text-ink/60">這週還沒有收入或存款紀錄。</p>:<ul className="space-y-2">{[...S.inc.map(r=>({id:r.id,date:r.date,t:r.note||r.category,v:r.amount,c:'#C9F2A6'})),...S.deps.map(x=>({id:x.id,date:x.date,t:`${x.amount<0?'提領':'存入'} ${(data.banks.find(b=>b.id===x.bankId)||{}).name||''}`,v:x.amount,c:'#A8DAFF'}))].sort((a,b)=>a.date.localeCompare(b.date)).map(x=><li key={x.id} className="flex items-center gap-3"><span className="sticker px-2 py-0.5 text-xs font-bold shrink-0" style={{background:x.c}}>{shortDate(x.date)}</span><span className="flex-1 truncate font-bold">{x.t}</span><span className="num">{money(x.v)}</span></li>)}</ul>}</div>}
     </div>
     <div className="card p-5"><h3 className="text-xl font-bold mb-3">花費排行榜</h3>
       <ol className="space-y-2">{top.map((t,i)=><li key={t.id} className="flex items-center gap-3"><span className="sticker num w-10 h-10 grid place-items-center shrink-0" style={{background:['#FFD23F','#fff','#FF9F1C','#fff','#fff'][i]}}>{i+1}</span><span className="sticker px-2 py-0.5 text-xs font-bold shrink-0" style={{background:catColor(t.category,allCats)}}>{t.category}</span><span className="flex-1 truncate font-bold">{t.note||t.category}</span>{t.pay&&<span className="text-xs hidden sm:inline">{t.pay}</span>}<span className="text-xs text-ink/60 hidden sm:inline">{t.date}</span><span className="num">{money(t.amount)}</span></li>)}</ol>
@@ -561,10 +600,11 @@ function Wallets({data,setData,ym,toast}){
   const guessCur=n=>/美金|美元|USD/i.test(n)?'USD':/日幣|日圓|JPY/i.test(n)?'JPY':/歐元|EUR/i.test(n)?'EUR':/人民幣|CNY/i.test(n)?'CNY':/韓元|KRW/i.test(n)?'KRW':null;
   const[tf,setTf]=useState({from:'',to:'',amount:'',amountIn:'',date:defDate(),note:''});
   const[edit,setEdit]=useState(null);
-  // 互轉的端點：w:錢包id 或 f:儲蓄項目id
-  const funds=data.funds||[],banks=data.banks||[];
-  const fundLabel=f=>{const b=banks.find(x=>x.id===f.bankId);return `${b?b.name:'？'}－${f.name}`};
-  const fundBal=id=>sum(data.deposits.filter(x=>x.fundId===id));
+  // 互轉的端點：w:錢包id 或 f:儲蓄銀行id
+  const banks=data.banks||[];const funds=banks.map(b=>({id:b.id,bankId:b.id,name:b.name}));
+  const fundLabel=f=>f.name;
+  const fundBal=id=>sum(data.deposits.filter(x=>x.bankId===id));
+  const[ledger,setLedger]=useState(null);
   const valid=v=>v&&(v.startsWith('w:')?wallets.some(w=>'w:'+w.id===v):funds.some(f=>'f:'+f.id===v));
   useEffect(()=>{setTf(p=>({...p,from:valid(p.from)?p.from:(wallets[0]?'w:'+wallets[0].id:''),to:valid(p.to)?p.to:(funds[0]?'f:'+funds[0].id:wallets[1]?'w:'+wallets[1].id:'')}))},[wallets,funds]);
   useEffect(()=>{setTf(p=>({...p,date:p.date.slice(0,7)===ym?p.date:defDate()}))},[ym]);
@@ -590,7 +630,7 @@ function Wallets({data,setData,ym,toast}){
     const note=tf.note.trim();
     if(fe.kind==='w'&&te.kind==='w'){const ai=cross?Number(tf.amountIn):a;if(!(ai>0)){toast(`請填轉入的 ${te.currency} 金額`);return}
       setData(d=>({...d,transfers:[...(d.transfers||[]),{id:uid(),date:tf.date,from:fe.id,to:te.id,amount:a,amountIn:ai,note}]}))}
-    else{const dep=(f,amount,walletId,n)=>({id:uid(),bankId:f.bankId,fundId:f.id,amount,date:tf.date,note:n,...(walletId?{walletId}:{})});
+    else{const dep=(f,amount,walletId,n)=>({id:uid(),bankId:f.bankId,amount,item:tf.item||'一般存款',date:tf.date,note:n,...(walletId?{walletId}:{})});
       setData(d=>{const add=[];
         if(fe.kind==='w'&&te.kind==='f')add.push(dep(te,a,fe.id,note||`從${fe.name}轉入`));
         else if(fe.kind==='f'&&te.kind==='w')add.push(dep(fe,-a,te.id,note||`提領到${te.name}`));
@@ -603,7 +643,7 @@ function Wallets({data,setData,ym,toast}){
   const twdW=wallets.filter(w=>w.currency==='TWD');const assets=sum(twdW.filter(w=>w.type!=='credit'),w=>walletBalance(data,w)),debt=sum(twdW.filter(w=>w.type==='credit'),w=>Math.min(0,walletBalance(data,w)));const twdTotal=assets+debt;
   const foreign=wallets.filter(w=>w.currency!=='TWD');
   const monthT=[...transfers.filter(t=>t.date.slice(0,7)===ym).map(t=>{const a=W(t.from),b=W(t.to);return{key:'t'+t.id,id:t.id,kind:'t',date:t.date,from:a?a.name:'（已刪除）',to:b?b.name:'（已刪除）',note:t.note,amt:a?fmtCur(t.amount,a.currency):t.amount,amt2:a&&b&&a.currency!==b.currency?fmtCur(t.amountIn,b.currency):''}}),
-    ...data.deposits.filter(x=>x.walletId&&x.date.slice(0,7)===ym).map(x=>{const w=W(x.walletId),f=funds.find(y=>y.id===x.fundId),wn=w?w.name:'（已刪除）',fn=f?fundLabel(f):'（已刪除）';return{key:'d'+x.id,id:x.id,kind:'d',date:x.date,from:x.amount>=0?wn:fn,to:x.amount>=0?fn:wn,note:x.note,amt:money(Math.abs(x.amount)),amt2:'',tag:x.amount>=0?'存入儲蓄':'從儲蓄提領'}})].sort((a,b)=>b.date.localeCompare(a.date));
+    ...data.deposits.filter(x=>x.walletId&&x.date.slice(0,7)===ym).map(x=>{const w=W(x.walletId),f=funds.find(y=>y.id===x.bankId),wn=w?w.name:'（已刪除）',fn=f?fundLabel(f):'（已刪除）';return{key:'d'+x.id,id:x.id,kind:'d',date:x.date,from:x.amount>=0?wn:fn,to:x.amount>=0?fn:wn,note:x.note,amt:money(Math.abs(x.amount)),amt2:'',tag:x.amount>=0?'存入儲蓄':'從儲蓄提領'}})].sort((a,b)=>b.date.localeCompare(a.date));
   return <section className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-3"><div className="ondark"><h2 className="text-2xl sm:text-3xl font-bold">我的錢包</h2><p className="opacity-80 text-sm">記支出會依付款方式自動扣對應錢包，收入可選擇入帳錢包。</p></div>
       <p className="sticker bg-sun px-4 py-2 font-bold">台幣淨額 <span className="num text-xl">{money(twdTotal)}</span>{debt<0&&<span className="text-xs ml-2">（資產 {money(assets)}・卡債 <span className="text-red-600">{money(debt)}</span>）</span>}{foreign.map(w=><span key={w.id} className="num ml-3">{fmtCur(walletBalance(data,w),w.currency)}</span>)}</p></div>
@@ -611,7 +651,7 @@ function Wallets({data,setData,ym,toast}){
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{wallets.map((w,i)=>{const bal=walletBalance(data,w),fl=walletFlow(data,w,mStart,mEnd);return <article key={w.id} className="card overflow-hidden" style={{transform:`rotate(${[-.6,.5,-.3][i%3]}deg)`}}>
       <div className="p-4 border-b-[3px] border-ink" style={{background:w.color}}>
         <div className="flex justify-between items-start gap-2"><div><h3 className="text-xl font-bold">{w.name}</h3>{w.type==='credit'&&<span className="sticker !shadow-none bg-white px-2 text-xs font-bold mr-1">信用卡</span>}{w.currency!=='TWD'&&<span className="sticker !shadow-none bg-white px-2 text-xs font-bold">{w.currency}</span>}</div>
-          <div className="flex gap-1.5"><button className="btn bg-white !min-h-[34px] !px-2.5 !py-0 text-sm" onClick={()=>setEdit({...w,credit:w.type==='credit',start:String(w.type==='credit'?Math.abs(w.start):w.start),limit:w.limit?String(w.limit):''})}>編輯</button><ConfirmBtn className="!min-h-[34px] !px-2.5 !py-0 text-sm" ask={`要刪除「${w.name}」錢包嗎？相關的轉帳紀錄會一起刪除，收支紀錄會保留但不再計入錢包。`} okText="刪除錢包" onConfirm={()=>delWallet(w.id)}>刪除</ConfirmBtn></div></div>
+          <div className="flex gap-1.5"><button className="btn bg-sun !min-h-[34px] !px-2.5 !py-0 text-sm" onClick={()=>setLedger(w.id)}>明細</button><button className="btn bg-white !min-h-[34px] !px-2.5 !py-0 text-sm" onClick={()=>setEdit({...w,credit:w.type==='credit',start:String(w.type==='credit'?Math.abs(w.start):w.start),limit:w.limit?String(w.limit):''})}>編輯</button><ConfirmBtn className="!min-h-[34px] !px-2.5 !py-0 text-sm" ask={`要刪除「${w.name}」錢包嗎？相關的轉帳紀錄會一起刪除，收支紀錄會保留但不再計入錢包。`} okText="刪除錢包" onConfirm={()=>delWallet(w.id)}>刪除</ConfirmBtn></div></div>
         {w.type==='credit'?<>
           <p className="text-xs font-bold mt-2">{bal<0?'目前欠款（待繳）':bal>0?'溢繳金額':'目前沒有欠款'}</p>
           <p className={`num text-3xl ${bal<0?'text-red-600':''}`}>{bal<0?'−':''}{fmtCur(Math.abs(bal),w.currency)}</p>
@@ -621,7 +661,7 @@ function Wallets({data,setData,ym,toast}){
         <p className={`num text-3xl mt-2 ${bal<0?'text-red-600':''}`}>{fmtCur(bal,w.currency)}</p>
         {bal<0&&<p className="text-xs font-bold text-red-700">餘額變負的了！是不是忘了記轉入？</p>}</>}
       </div>
-      <dl className="p-4 grid grid-cols-3 gap-2 text-center text-xs">
+      <dl className="p-4 grid grid-cols-3 gap-2 text-center text-xs cursor-pointer" onClick={()=>setLedger(w.id)} title="點一下看明細">
         <div><dt className="font-bold">{w.type==='credit'?'起始欠款':'起始'}</dt><dd className="num text-sm">{w.type==='credit'?Math.abs(w.start).toLocaleString('zh-TW'):fmtCur(w.start,w.currency).replace('NT$ ','')}</dd></div>
         <div><dt className="font-bold">{mLabel(ym)}流入</dt><dd className="num text-sm text-green-700">+{Math.round(fl.inflow*100)/100}</dd></div>
         <div><dt className="font-bold">{mLabel(ym)}流出</dt><dd className="num text-sm text-red-600">−{Math.round(fl.outflow*100)/100}</dd></div>
@@ -630,13 +670,14 @@ function Wallets({data,setData,ym,toast}){
     </article>})}</div>}
     <div className="grid gap-5 lg:grid-cols-3">
       <form onSubmit={submitTf} className="card p-5 space-y-3" style={{background:'#E3F0FF'}}><h3 className="text-xl font-bold">轉帳／存進儲蓄</h3>
-        <p className="text-xs -mt-1">錢包之間、錢包↔儲蓄銀行、儲蓄項目之間都能轉。</p>
-        {wallets.length+funds.length<2?<p className="text-sm">至少要有兩個錢包（或一個錢包加一個儲蓄項目）才能轉喔。</p>:<>
+        <p className="text-xs -mt-1">錢包之間、錢包↔儲蓄銀行、銀行之間都能轉。</p>
+        {wallets.length+funds.length<2?<p className="text-sm">至少要有兩個錢包（或一個錢包加一間儲蓄銀行）才能轉喔。</p>:<>
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 items-end">
           {EndSelect({label:"從",value:tf.from,onChange:v=>setTf(p=>({...p,from:v,amountIn:''}))})}
           <button type="button" className="btn bg-white !px-2 mb-0" aria-label="交換轉出與轉入" onClick={()=>setTf(p=>({...p,from:p.to,to:p.from,amountIn:''}))}>⇄</button>
           {EndSelect({label:"到",value:tf.to,onChange:v=>setTf(p=>({...p,to:v,amountIn:''}))})}
         </div>
+        {((fe&&fe.kind==='f')||(te&&te.kind==='f'))&&<Field label="儲蓄項目"><ItemSelect data={data} value={tf.item||'一般存款'} onChange={v=>setTf(p=>({...p,item:v}))}/></Field>}
         {fe&&<p className="text-xs font-bold">「{fe.name}」目前有 {fe.kind==='w'?fmtCur(walletBalance(data,W(fe.id)),fe.currency):money(fundBal(fe.id))}</p>}
         {te&&te.kind==='f'&&fe&&fe.kind==='w'&&<p className="sticker px-3 py-1.5 text-xs font-bold" style={{background:'#C9F2A6'}}>會記成一筆「{te.name}」存款，並從「{fe.name}」扣錢，也會算進存錢任務。</p>}
         {fe&&fe.kind==='f'&&te&&te.kind==='w'&&<p className="sticker px-3 py-1.5 text-xs font-bold" style={{background:'#FFE08A'}}>會記成從「{fe.name}」提領，錢回到「{te.name}」。</p>}
@@ -672,14 +713,7 @@ function Wallets({data,setData,ym,toast}){
         {wallets.length>0&&<button type="button" className="btn bg-white w-full text-sm" onClick={quick}>一鍵補上：現金、LINE Pay、信用卡</button>}
       </form>
     </div>
-    <div className="card p-5"><h3 className="text-xl font-bold mb-2">{monthLabel(ym)}轉帳與存入紀錄</h3>
-      {monthT.length===0?<p className="text-ink/60 py-3">這個月還沒有轉帳或存進儲蓄。</p>:
-      <ul className="divide-y-2 divide-dashed divide-ink/20">{monthT.map(t=><li key={t.key} className="py-2 flex items-center gap-3">
-        <span className="text-xs text-ink/60 w-[84px] shrink-0">{t.date}</span>
-        <span className="flex-1 min-w-0 truncate font-bold">{t.tag&&<span className="sticker !shadow-none !border-2 px-1.5 mr-1.5 text-[11px]" style={{background:t.tag==='存入儲蓄'?'#C9F2A6':'#FFE08A'}}>{t.tag}</span>}{t.from} → {t.to}{t.note?`（${t.note}）`:''}</span>
-        <span className="num text-sm text-right">{t.amt}{t.amt2&&<><br/>→ {t.amt2}</>}</span>
-        <button className="btn bg-white !min-h-[36px] !px-2.5 !py-0 text-sm" aria-label="刪除這筆紀錄" onClick={()=>setData(d=>t.kind==='t'?{...d,transfers:d.transfers.filter(x=>x.id!==t.id)}:{...d,deposits:d.deposits.filter(x=>x.id!==t.id)})}>✕</button></li>)}</ul>}
-    </div>
+    {ledger&&W(ledger)&&(()=>{const w=W(ledger);return <LedgerModal title={w.name} color={w.color} cur={w.currency} balance={walletBalance(data,w)} rows={walletLedger(data,w)} month={ym} setData={setData} onClose={()=>setLedger(null)} startLabel={w.type==='credit'?'起始欠款':'起始金額'} startVal={fmtCur(Math.abs(w.start),w.currency)} note={w.type==='credit'?'信用卡：負數代表欠款':''}/>})()}
     {edit&&<Modal title={`編輯「${W(edit.id)?.name||''}」`} onClose={()=>setEdit(null)}><form onSubmit={saveEdit} className="space-y-3">
       <Field label="錢包名稱"><input className="inp" value={edit.name} onChange={e=>setEdit(p=>({...p,name:e.target.value}))} maxLength={16}/></Field>
       <div className="grid grid-cols-2 gap-3"><Field label="幣別"><CurrencyPicker value={edit.currency} onChange={v=>setEdit(p=>({...p,currency:v}))}/></Field>
@@ -692,85 +726,77 @@ function Wallets({data,setData,ym,toast}){
   </section>;
 }
 
-/* ========== 多銀行儲蓄 ========== */
-const FUND_PRESETS=['備用金','緊急備用金','投資','美金','定存','旅遊基金','夢想基金','教育基金','退休金'];
-function ItemPicker({value,onChange,extra=[]}){
-  const opts=[...FUND_PRESETS,...extra.filter(x=>!FUND_PRESETS.includes(x))];
-  const isCustom=value!==''&&!opts.includes(value)||value==='__custom';
-  const[custom,setCustom]=useState(isCustom&&value!=='__custom'?value:'');
-  const sel=isCustom?'__custom':value;
-  return <div className="space-y-2">
-    <select className="inp" value={sel} onChange={e=>{const v=e.target.value;if(v==='__custom'){onChange(custom.trim()||'__custom')}else onChange(v)}}>
-      {opts.map(o=><option key={o} value={o}>{o}</option>)}<option value="__custom">＋ 其他（自己取名）</option>
-    </select>
-    {sel==='__custom'&&<input className="inp" value={custom} onChange={e=>{setCustom(e.target.value);onChange(e.target.value.trim()||'__custom')}} placeholder="輸入項目名稱，例如：日幣" maxLength={20} aria-label="自訂項目名稱"/>}
-  </div>;
+/* ========== 儲蓄銀行：銀行 × 儲蓄項目（項目不需預先建立，存錢時選） ========== */
+const ITEM_PRESETS=['一般存款','緊急備用金','備用金','旅遊基金','投資','美金','教育基金','退休金','夢想基金'];
+function ItemSelect({data,value,onChange}){
+  const used=[...new Set((data.deposits||[]).map(x=>x.item).filter(Boolean))];
+  const opts=[...ITEM_PRESETS,...used.filter(x=>!ITEM_PRESETS.includes(x))];
+  const[custom,setCustom]=useState(!opts.includes(value));
+  return <div className="space-y-2"><select className="inp" value={custom?'__c':value} onChange={e=>{if(e.target.value==='__c'){setCustom(true);onChange('')}else{setCustom(false);onChange(e.target.value)}}}>
+    {opts.map(o=><option key={o} value={o}>{o}</option>)}<option value="__c">＋ 其他（自己取名）</option></select>
+    {custom&&<input className="inp" value={value} onChange={e=>onChange(e.target.value)} placeholder="例如：買車基金、日幣" maxLength={16} aria-label="自訂儲蓄項目" autoFocus/>}</div>;
 }
+const ITEM_COLORS=['#4D96FF','#FF6B9D','#6BCB77','#C77DFF','#FF9F1C','#2EC4B6','#F15BB5','#9B5DE5'];
 function Savings({data,setData,ym,toast}){
   const defDate=()=>ym===curMonth()?todayStr():`${ym}-01`;
-  const[bankName,setBankName]=useState('');
-  const[fund,setFund]=useState({bankId:'',name:FUND_PRESETS[0]});
-  const[dep,setDep]=useState({bankId:'',item:FUND_PRESETS[0],amount:'',date:defDate(),note:'',walletId:''});
-  const banks=data.banks;const fundsOf=id=>data.funds.filter(f=>f.bankId===id);
-  const fundTotal=id=>sum(data.deposits.filter(x=>x.fundId===id));const bankTotal=id=>sum(data.deposits.filter(x=>x.bankId===id));
-  useEffect(()=>{if(!banks.find(b=>b.id===fund.bankId)&&banks[0])setFund(p=>({...p,bankId:banks[0].id}));
-    if(!banks.find(b=>b.id===dep.bankId)&&banks[0])setDep(p=>({...p,bankId:banks[0].id}))},[banks]);
-  useEffect(()=>{const fs=fundsOf(dep.bankId);if(fs.length&&!fs.some(f=>f.name===dep.item))setDep(p=>({...p,item:fs[0].name}))},[dep.bankId]);
-  useEffect(()=>{setDep(p=>({...p,date:p.date.slice(0,7)===ym?p.date:defDate()}))},[ym]);
-  const customNames=[...new Set(data.funds.map(f=>f.name))];
-  const validName=n=>n&&n!=='__custom';
-  const addBank=e=>{e.preventDefault();const n=bankName.trim();if(!n)return;setData(d=>({...d,banks:[...d.banks,{id:uid(),name:n,color:BANK_COLORS[d.banks.length%BANK_COLORS.length]}]}));setBankName('');toast(`「${n}」開張大吉！`)};
-  const addFund=e=>{e.preventDefault();const n=fund.name;if(!fund.bankId||!validName(n))return;
-    if(fundsOf(fund.bankId).some(f=>f.name===n)){toast(`這間銀行已經有「${n}」了`);return}
-    setData(d=>({...d,funds:[...d.funds,{id:uid(),bankId:fund.bankId,name:n}]}));toast(`「${n}」項目建立好了`)};
-  const addDep=e=>{e.preventDefault();const a=Number(dep.amount),n=dep.item;if(!(a>0)||!dep.bankId||!validName(n))return;
-    setData(d=>{let f=d.funds.find(x=>x.bankId===dep.bankId&&x.name===n);const funds=f?d.funds:[...d.funds,(f={id:uid(),bankId:dep.bankId,name:n})];
-      return{...d,funds,deposits:[...d.deposits,{id:uid(),bankId:dep.bankId,fundId:f.id,amount:a,date:dep.date,note:dep.note.trim(),...(dep.walletId?{walletId:dep.walletId}:{})}]}});
-    setDep(p=>({...p,amount:'',note:''}));toast('叮咚！存款入帳，撲滿笑開懷')};
-  const delBank=id=>setData(d=>({...d,banks:d.banks.filter(b=>b.id!==id),funds:d.funds.filter(f=>f.bankId!==id),deposits:d.deposits.filter(x=>x.bankId!==id)}));
-  const delFund=id=>setData(d=>({...d,funds:d.funds.filter(f=>f.id!==id),deposits:d.deposits.filter(x=>x.fundId!==id)}));
-  const monthDeps=data.deposits.filter(x=>x.date.slice(0,7)===ym).sort((a,b)=>b.date.localeCompare(a.date));
-  const nameOf=(arr,id)=>(arr.find(x=>x.id===id)||{}).name||'（已刪除）';
+  const banks=data.banks,wallets=(data.wallets||[]).filter(w=>w.currency==='TWD');
+  const[bankName,setBankName]=useState('');const[ledger,setLedger]=useState(null);const[panel,setPanel]=useState(null);
+  const blank=()=>({bankId:(banks[0]||{}).id||'',mode:'in',item:'一般存款',amount:'',date:defDate(),note:'',src:wallets[0]?wallets[0].id:'__other',srcText:''});
+  const[dep,setDep]=useState(blank);
+  const SRC_PRESETS=['薪水直接轉入','紅包','獎金','爸媽給的','利息','其他帳戶'];
+  const bankTotal=id=>sum(data.deposits.filter(x=>x.bankId===id));
+  const itemsOf=id=>{const m={};data.deposits.filter(x=>x.bankId===id).forEach(x=>{const k=x.item||'一般存款';m[k]=(m[k]||0)+x.amount});return Object.entries(m).filter(([,v])=>Math.abs(v)>0.001).sort((a,b)=>b[1]-a[1])};
+  const openDep=(bankId,mode='in',item)=>{setDep({...blank(),bankId:bankId||(banks[0]||{}).id||'',mode,item:item||'一般存款'});setPanel('dep')};
+  const addBank=e=>{e.preventDefault();const n=bankName.trim();if(!n)return;if(banks.some(b=>b.name===n)){toast(`已經有「${n}」了`);return}setData(d=>({...d,banks:[...d.banks,{id:uid(),name:n,color:BANK_COLORS[d.banks.length%BANK_COLORS.length]}]}));setBankName('');setPanel(null);toast(`「${n}」開張大吉！`)};
+  const addDep=e=>{e.preventDefault();const a=Number(dep.amount);if(!(a>0)||!dep.bankId)return;const out=dep.mode==='out';const item=(dep.item||'').trim()||'一般存款';
+    const isW=dep.src&&dep.src!=='__other';const txt=dep.srcText.trim();if(!isW&&!txt){toast(out?'請寫提領到哪裡':'請寫這筆錢是從哪裡來的');return}
+    if(out){const have=(itemsOf(dep.bankId).find(([k])=>k===item)||[0,0])[1];if(a>have+0.001){toast(`「${item}」只有 ${money(have)}，提領太多囉`);return}}
+    setData(d=>({...d,deposits:[...d.deposits,{id:uid(),bankId:dep.bankId,item,amount:out?-a:a,date:dep.date,note:dep.note.trim(),...(isW?{walletId:dep.src}:{source:txt})}]}));
+    setPanel(null);toast(out?`從「${item}」提領完成`:`叮咚！存進「${item}」`)};
+  const delBank=id=>setData(d=>({...d,banks:d.banks.filter(b=>b.id!==id),funds:(d.funds||[]).filter(f=>f.bankId!==id),deposits:d.deposits.filter(x=>x.bankId!==id)}));
   const grand=sum(data.deposits);
-  const ITEM_COLORS=['#4D96FF','#FF6B9D','#6BCB77','#C77DFF','#FF9F1C','#2EC4B6'];
+  const bankItemsForOut=itemsOf(dep.bankId).filter(([,v])=>v>0);
   return <section className="space-y-5">
-    <div className="flex flex-wrap items-end justify-between gap-3"><h2 className="text-2xl sm:text-3xl font-bold ondark">多銀行 × 多項目儲蓄</h2><p className="sticker bg-sky px-4 py-2 font-bold">全部存款 <span className="num text-xl">{money(grand)}</span></p></div>
-    {banks.length===0?<Empty title="還沒有任何銀行" sub="先在下方建立一間銀行（例如：小豬銀行），存錢時再從選單挑項目：備用金、投資、美金……"/>:
-    <div className="grid gap-5 md:grid-cols-2">{banks.map(b=>{const bt=bankTotal(b.id);return <article key={b.id} className="card overflow-hidden">
-      <header className="p-4 border-b-[3px] border-ink flex items-center justify-between gap-2" style={{background:b.color}}><div><h3 className="text-xl font-bold">{b.name}</h3><p className="num text-2xl">{money(bt)}</p></div><ConfirmBtn className="text-sm !min-h-[36px] !py-1" ask={`要刪除「${b.name}」嗎？底下的項目和存款紀錄會一起消失。`} okText="刪除銀行" onConfirm={()=>delBank(b.id)}>刪除銀行</ConfirmBtn></header>
-      <ul className="p-4 space-y-4">{fundsOf(b.id).length===0&&<li className="text-ink/60 text-sm">這間銀行還沒有儲蓄項目，存第一筆錢時選個項目就會自動建立。</li>}
-        {fundsOf(b.id).map((f,i)=>{const t=fundTotal(f.id),p=bt?t/bt*100:0;return <li key={f.id}>
-          <div className="flex justify-between gap-2 items-center"><span className="font-bold">{f.name}</span><span className="flex items-center gap-2"><span className="num">{money(t)}</span><ConfirmBtn className="!min-h-[32px] !px-2 !py-0 text-xs" ask={`要刪除「${b.name}－${f.name}」和它的存款紀錄嗎？`} okText="刪除項目" onConfirm={()=>delFund(f.id)}>刪除</ConfirmBtn></span></div>
-          <Bar pct={p} color={ITEM_COLORS[i%ITEM_COLORS.length]}/>
-          <p className="text-xs mt-1">佔這間銀行的 <span className="num">{Math.round(p)}%</span></p>
-        </li>})}</ul>
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="ondark"><h2 className="text-2xl sm:text-3xl font-bold">儲蓄銀行</h2><p className="opacity-80 text-sm">點銀行看這間銀行的進出明細；點項目旁的按鈕可以直接存錢或提領。</p></div>
+      <div className="flex flex-wrap gap-2 items-center"><p className="sticker bg-sky px-4 py-2 font-bold">全部存款 <span className="num text-xl">{money(grand)}</span></p>
+        <button className="btn bg-sun" onClick={()=>openDep()} disabled={!banks.length}>＋ 存錢／提領</button><button className="btn bg-white" onClick={()=>setPanel('bank')}>＋ 新增銀行</button></div>
+    </div>
+    {banks.length===0?<Empty title="還沒有任何儲蓄銀行" sub="先新增一間銀行（例如：小豬銀行、中信數位帳戶），存錢時再選儲蓄項目就好。"><button className="btn bg-sun" onClick={()=>setPanel('bank')}>＋ 新增銀行</button></Empty>:
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{banks.map((b,i)=>{const t=bankTotal(b.id),its=itemsOf(b.id);return <article key={b.id} className="card overflow-hidden" style={{transform:`rotate(${[.5,-.6,.3][i%3]}deg)`}}>
+      <button type="button" className="w-full text-left p-4 border-b-[3px] border-ink" style={{background:b.color}} onClick={()=>setLedger(b.id)} aria-label={`查看 ${b.name} 明細`}>
+        <div className="flex justify-between items-start gap-2"><h3 className="text-xl font-bold">{b.name}</h3><span className="sticker bg-white px-2 py-0.5 text-xs font-bold">看明細 ›</span></div>
+        <p className="num text-3xl mt-1">{money(t)}</p>
+      </button>
+      <div className="p-4 space-y-3">
+        {its.length===0?<p className="text-sm text-ink/60">還沒有儲蓄項目，存第一筆錢時選一個就會出現。</p>:
+        its.map(([k,v],j)=><div key={k}>
+          <div className="flex justify-between items-center gap-2"><span className="font-bold truncate">{k}</span><span className="flex items-center gap-1.5 shrink-0"><span className="num">{money(v)}</span>
+            <button className="btn bg-white !min-h-[30px] !px-2 !py-0 text-xs" aria-label={`存進 ${k}`} onClick={()=>openDep(b.id,'in',k)}>＋</button>
+            <button className="btn bg-white !min-h-[30px] !px-2 !py-0 text-xs" aria-label={`從 ${k} 提領`} onClick={()=>openDep(b.id,'out',k)}>－</button></span></div>
+          <Bar pct={t>0?Math.max(0,v)/t*100:0} color={ITEM_COLORS[j%ITEM_COLORS.length]}/></div>)}
+        <div className="flex justify-between gap-2 pt-1"><button className="btn bg-sky !min-h-[36px] !py-0 text-sm" onClick={()=>openDep(b.id,'in')}>存錢</button>
+          <ConfirmBtn className="!min-h-[36px] !py-0 text-sm" ask={`要刪除「${b.name}」嗎？它的存款紀錄會一起消失。`} okText="刪除銀行" onConfirm={()=>delBank(b.id)}>刪除銀行</ConfirmBtn></div>
+      </div>
     </article>})}</div>}
-    <div className="grid gap-5 lg:grid-cols-3">
-      <form onSubmit={addDep} className="card p-5 space-y-3" style={{background:'#E3F0FF'}}><h3 className="text-xl font-bold">存一筆錢</h3>
-        {banks.length===0?<p className="text-sm text-ink/70">先在右邊開一間銀行，才能存錢喔。</p>:<>
-        <Field label="存入哪間銀行"><select className="inp" value={dep.bankId} onChange={e=>setDep(p=>({...p,bankId:e.target.value}))}>{banks.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-        <Field label="儲蓄項目"><ItemPicker key={dep.bankId} value={dep.item} extra={customNames} onChange={v=>setDep(p=>({...p,item:v}))}/></Field>
-        <div className="grid grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3"><Field label="金額"><input className="inp" type="number" inputMode="numeric" min="1" value={dep.amount} onChange={e=>setDep(p=>({...p,amount:e.target.value}))} required/></Field><Field label="日期"><input className="inp" type="date" value={dep.date} onChange={e=>setDep(p=>({...p,date:e.target.value}))} required/></Field></div>
-        {(data.wallets||[]).length>0&&<Field label="錢從哪個錢包來（選填）"><select className="inp" value={dep.walletId} onChange={e=>setDep(p=>({...p,walletId:e.target.value}))}><option value="">不扣錢包</option>{data.wallets.filter(w=>w.currency==='TWD').map(w=><option key={w.id} value={w.id}>{w.name}・餘額 {money(walletBalance(data,w))}</option>)}</select></Field>}
-        <input className="inp" value={dep.note} onChange={e=>setDep(p=>({...p,note:e.target.value}))} placeholder="備註（選填）" aria-label="存款備註" maxLength={30}/>
-        <button className="btn bg-sky w-full" disabled={!validName(dep.item)}>存進去！</button>
-        <p className="text-xs text-ink/60">選到這間銀行還沒有的項目，會自動幫你建立。</p></>}
-      </form>
-      <form onSubmit={addFund} className="card p-5 space-y-3"><h3 className="text-xl font-bold">先建立儲蓄項目</h3>
-        {banks.length===0?<p className="text-sm text-ink/70">請先在右邊建立銀行。</p>:<>
-        <Field label="所屬銀行"><select className="inp" value={fund.bankId} onChange={e=>setFund(p=>({...p,bankId:e.target.value}))}>{banks.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-        <Field label="項目"><ItemPicker value={fund.name} extra={customNames} onChange={v=>setFund(p=>({...p,name:v}))}/></Field>
-        <button className="btn bg-mint w-full" disabled={!validName(fund.name)}>建立項目</button></>}
-      </form>
-      <form onSubmit={addBank} className="card p-5 space-y-3"><h3 className="text-xl font-bold">新增銀行</h3>
-        <Field label="銀行名稱"><input className="inp" value={bankName} onChange={e=>setBankName(e.target.value)} placeholder="例如：A 銀行、小豬銀行" maxLength={20} required/></Field>
-        <button className="btn bg-sun w-full">開一間銀行</button>
-      </form>
-    </div>
-    <div className="card p-5"><h3 className="text-xl font-bold mb-2">{monthLabel(ym)}存款紀錄</h3>
-      {monthDeps.length===0?<p className="text-ink/60 py-4">這個月還沒有存錢紀錄，撲滿在角落畫圈圈。</p>:
-      <ul className="divide-y-2 divide-dashed divide-ink/20">{monthDeps.map(x=><li key={x.id} className="py-2 flex items-center gap-3"><span className="text-xs text-ink/60 w-[84px] shrink-0">{x.date}</span><span className="flex-1 min-w-0 truncate font-bold">{nameOf(banks,x.bankId)}－{nameOf(data.funds,x.fundId)}{x.note?`（${x.note}）`:''}</span><span className={`num ${x.amount<0?'text-red-600':'text-sky-700'}`}>{x.amount<0?'−':'+'}{Math.abs(Math.round(x.amount)).toLocaleString('zh-TW')}</span><button className="btn bg-white !min-h-[36px] !px-2.5 !py-0 text-sm" aria-label="刪除這筆存款" onClick={()=>setData(d=>({...d,deposits:d.deposits.filter(y=>y.id!==x.id)}))}>✕</button></li>)}</ul>}
-    </div>
+    {panel==='bank'&&<Modal title="新增儲蓄銀行" onClose={()=>setPanel(null)}><form onSubmit={addBank} className="space-y-3">
+      <Field label="銀行名稱"><input className="inp" value={bankName} onChange={e=>setBankName(e.target.value)} placeholder="例如：小豬銀行、中信數位帳戶" maxLength={20} required autoFocus/></Field>
+      <button className="btn bg-sun w-full">開一間銀行</button></form></Modal>}
+    {panel==='dep'&&<Modal title={dep.mode==='in'?'存錢進儲蓄銀行':'從儲蓄銀行提領'} onClose={()=>setPanel(null)}><form onSubmit={addDep} className="space-y-3">
+      <div className="grid grid-cols-2 gap-2"><button type="button" className={`btn ${dep.mode==='in'?'bg-sky':'bg-white'}`} aria-pressed={dep.mode==='in'} onClick={()=>setDep(p=>({...p,mode:'in'}))}>存進去</button><button type="button" className={`btn ${dep.mode==='out'?'bg-sun':'bg-white'}`} aria-pressed={dep.mode==='out'} onClick={()=>setDep(p=>({...p,mode:'out',item:bankItemsForOut.some(([k])=>k===p.item)?p.item:((bankItemsForOut[0]||[])[0]||p.item)}))}>提領出來</button></div>
+      <Field label="哪間銀行"><select className="inp" value={dep.bankId} onChange={e=>setDep(p=>({...p,bankId:e.target.value}))}>{banks.map(b=><option key={b.id} value={b.id}>{b.name}・目前 {money(bankTotal(b.id))}</option>)}</select></Field>
+      <Field label="儲蓄項目">{dep.mode==='out'?(bankItemsForOut.length?<select className="inp" value={dep.item} onChange={e=>setDep(p=>({...p,item:e.target.value}))}>{bankItemsForOut.map(([k,v])=><option key={k} value={k}>{k}・{money(v)}</option>)}</select>:<p className="text-sm sticker bg-white px-3 py-2">這間銀行目前沒有可以提領的存款。</p>)
+        :<ItemSelect key={dep.bankId+dep.mode} data={data} value={dep.item} onChange={v=>setDep(p=>({...p,item:v}))}/>}</Field>
+      <div className="grid grid-cols-2 gap-3"><Field label="金額"><input className="inp" type="number" inputMode="numeric" min="1" value={dep.amount} onChange={e=>setDep(p=>({...p,amount:e.target.value}))} required autoFocus/></Field><Field label="日期"><input className="inp" type="date" value={dep.date} onChange={e=>setDep(p=>({...p,date:e.target.value}))} required/></Field></div>
+      <Field label={dep.mode==='in'?'這筆錢從哪裡來？':'提領到哪裡？'}><select className="inp" value={dep.src} onChange={e=>setDep(p=>({...p,src:e.target.value}))}>
+        {wallets.length>0&&<optgroup label="我的錢包（會同步加減）">{wallets.map(w=><option key={w.id} value={w.id}>{w.name}・餘額 {money(walletBalance(data,w))}</option>)}</optgroup>}
+        <option value="__other">{dep.mode==='in'?'其他來源（自己寫）':'其他地方（自己寫）'}</option></select></Field>
+      {dep.src==='__other'&&<><input className="inp" value={dep.srcText} onChange={e=>setDep(p=>({...p,srcText:e.target.value}))} placeholder={dep.mode==='in'?'例如：紅包、薪水直接轉入、利息':'例如：繳學費、借朋友'} maxLength={20} aria-label="來源說明" required/>
+        <div className="flex flex-wrap gap-1.5 -mt-1">{(dep.mode==='in'?SRC_PRESETS:['繳學費','繳保險','買大東西','轉到其他帳戶']).map(t=><button type="button" key={t} className="sticker bg-white px-2 py-0.5 text-xs font-bold" onClick={()=>setDep(p=>({...p,srcText:t}))}>{t}</button>)}</div></>}
+      <input className="inp" value={dep.note} onChange={e=>setDep(p=>({...p,note:e.target.value}))} placeholder="備註（選填）" aria-label="備註" maxLength={30}/>
+      <button className={`btn w-full ${dep.mode==='in'?'bg-sky':'bg-sun'}`} disabled={dep.mode==='out'&&!bankItemsForOut.length}>{dep.mode==='in'?'存進去！':'提領出來！'}</button>
+    </form></Modal>}
+    {ledger&&banks.find(b=>b.id===ledger)&&(()=>{const b=banks.find(x=>x.id===ledger);return <LedgerModal title={b.name} color={b.color} balance={bankTotal(b.id)} rows={bankLedger(data,b)} month={ym} setData={setData} onClose={()=>setLedger(null)}/>})()}
   </section>;
 }
 
@@ -780,7 +806,7 @@ function DataPanel({data,setData,toast}){
   const exportJson=async()=>{const s=JSON.stringify({...data,appVersion:APP_VERSION,exportedAt:new Date().toISOString()},null,2);setText(s);const r=await saveFile(`錢錢闖關備份-${todayStr()}.json`,new Blob([s],{type:'application/json'}));toast(r==='declined'?'已取消下載；備份內容在下方文字框，可直接複製':'備份已匯出！下方文字框也有一份')};
   const doImport=raw=>{try{const obj=JSON.parse(raw);if(!obj||!Array.isArray(obj.records))throw 0;setData(normalize(obj));toast('備份匯入成功，時光機啟動！')}catch(e){toast('這份 JSON 看起來怪怪的，匯入失敗')}};
   const copy=async()=>{try{await navigator.clipboard.writeText(text);toast('已複製到剪貼簿')}catch(e){const ta=document.getElementById('json-box');if(ta){ta.focus();ta.select()}toast('已幫你全選，請按 Ctrl/Cmd＋C 複製')}};
-  const counts=[['收支紀錄',data.records.length],['錢包',(data.wallets||[]).length],['轉帳',(data.transfers||[]).length],['銀行',data.banks.length],['儲蓄項目',data.funds.length],['存款紀錄',data.deposits.length],['有任務的月份',Object.values(data.missions).filter(l=>l.length).length]];
+  const counts=[['收支紀錄',data.records.length],['錢包',(data.wallets||[]).length],['轉帳',(data.transfers||[]).length],['銀行',data.banks.length],['存款紀錄',data.deposits.length],['有任務的月份',Object.values(data.missions).filter(l=>l.length).length]];
   return <section className="grid gap-5 md:grid-cols-2">
     <div className="card p-5 space-y-4"><h2 className="text-2xl font-bold">資料百寶箱</h2>
       <p className="text-ink/70">所有任務牆、收支、銀行與儲蓄設定都會自動存在這台裝置的瀏覽器（localStorage）裡。</p>
@@ -826,8 +852,11 @@ function Celebrate({queue,onNext}){
 
 /* ========== 主程式 ========== */
 /* ========== 版本資訊 ========== */
-const APP_VERSION='1.7.1';
+const APP_VERSION='1.9.0';
 const CHANGELOG=[
+  {v:'1.9.0',date:'2026-12-02',items:['儲蓄銀行頁只顯示銀行與各銀行的儲蓄項目；存錢時選項目（不需預先建立），項目旁可直接存入／提領','存錢、新增銀行改成按鈕開啟視窗','錢包頁移除「全部轉帳紀錄」，改成點各錢包才顯示該錢包的轉入轉出；明細預設只顯示當月，可切換月份，並可在明細中刪除單筆']},
+  {v:'1.8.1',date:'2026-12-02',items:['存進儲蓄銀行必須寫明錢從哪裡來（錢包或自己寫的來源，如紅包、利息），提領也要寫去處','存款紀錄與銀行明細都會顯示來源／去處']},
+  {v:'1.8.0',date:'2026-12-02',items:['點錢包或儲蓄銀行可看轉進轉出明細（含每筆後餘額、可依月份篩選）；頁首錢包貼紙也能直接點開明細','儲蓄銀行不需建立儲蓄項目，直接顯示每間銀行的金額，並可直接存入或提領','存錢任務改以銀行為範圍']},
   {v:'1.7.1',date:'2026-12-02',items:['頁首放回「本月收入」','移除「收入分兩次入帳」選項（仍可用「算在哪個月」處理跨月薪水）']},
   {v:'1.7.0',date:'2026-12-02',items:['頁首改為顯示「本月支出」與各錢包餘額，點一下直接前往錢包','新增版本號與版本資訊']},
   {v:'1.6.0',date:'2026-12-02',items:['錢包可直接轉入儲蓄銀行、從儲蓄提領回錢包、儲蓄項目互轉','新增信用卡錢包：刷卡記為欠款（負數）、可設信用額度，從銀行轉帳即繳卡費','暫時移除街口支付與悠遊卡']},
@@ -849,7 +878,7 @@ const TABS=[['quest','任務牆'],['records','收支紀錄'],['analysis','支出
 function App(){
   const[data,setData]=useState(loadData);const[ym,setYm]=useState(curMonth());
   const[tab,setTab]=useState(()=>{const h=location.hash.slice(1);return TABS.some(t=>t[0]===h)?h:'quest'});
-  const[queue,setQueue]=useState([]);const[msg,setMsg]=useState('');const[showVer,setShowVer]=useState(false);
+  const[queue,setQueue]=useState([]);const[msg,setMsg]=useState('');const[showVer,setShowVer]=useState(false);const[hdrLedger,setHdrLedger]=useState(null);
   const toastT=useRef(null);const toast=useCallback(t=>{setMsg(t);clearTimeout(toastT.current);toastT.current=setTimeout(()=>setMsg(''),3200)},[]);
   useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}},[data]);
   useEffect(()=>{try{history.replaceState(null,'','#'+tab)}catch(e){}},[tab]);
@@ -872,7 +901,7 @@ function App(){
       <div className="grid gap-3 mt-4" style={{gridTemplateColumns:'repeat(auto-fill,minmax(140px,1fr))'}}>
         <div className="sticker p-2 sm:p-3" style={{background:'#C9F2A6',transform:'rotate(.8deg)'}}><p className="text-xs sm:text-sm font-bold">{mLabel(ym)}收入</p><p className="num text-lg sm:text-2xl">{Math.round(st.income).toLocaleString('zh-TW')}</p></div>
         <div className="sticker p-2 sm:p-3" style={{background:'#FFB4C8',transform:'rotate(-1deg)'}}><p className="text-xs sm:text-sm font-bold">{mLabel(ym)}支出</p><p className="num text-lg sm:text-2xl">{Math.round(st.expense).toLocaleString('zh-TW')}</p></div>
-        {(data.wallets||[]).map((w,i)=>{const b=walletBalance(data,w),cr=w.type==='credit';return <button key={w.id} type="button" onClick={()=>setTab('wallets')} className="sticker p-2 sm:p-3 text-left" style={{background:w.color,transform:`rotate(${[.8,-.5,.4,-.7][i%4]}deg)`}} aria-label={`${w.name} 餘額，前往錢包`}>
+        {(data.wallets||[]).map((w,i)=>{const b=walletBalance(data,w),cr=w.type==='credit';return <button key={w.id} type="button" onClick={()=>setHdrLedger(w.id)} className="sticker p-2 sm:p-3 text-left" style={{background:w.color,transform:`rotate(${[.8,-.5,.4,-.7][i%4]}deg)`}} aria-label={`${w.name} 餘額，查看明細`}>
           <p className="text-xs sm:text-sm font-bold truncate">{w.name}{cr?'・欠款':''}{w.currency!=='TWD'?`・${w.currency}`:''}</p>
           <p className={`num text-lg sm:text-2xl ${b<0?'text-red-600':''}`}>{b<0?'−':''}{Math.abs(Math.round(b*100)/100).toLocaleString('zh-TW')}</p></button>})}
         {!(data.wallets||[]).length&&<button type="button" onClick={()=>setTab('wallets')} className="sticker p-2 sm:p-3 text-left bg-white border-dashed"><p className="text-xs sm:text-sm font-bold">還沒有錢包</p><p className="font-bold">＋ 建立錢包，餘額就會顯示在這裡</p></button>}
@@ -890,6 +919,7 @@ function App(){
     </main>
     <footer className="ondark text-center text-sm mt-10 px-4">錢錢闖關大冒險 <button type="button" className="underline font-bold" onClick={()=>setShowVer(true)}>v{APP_VERSION}・版本資訊</button>・資料只存在這台裝置的瀏覽器</footer>
     {showVer&&<VersionModal onClose={()=>setShowVer(false)}/>}
+    {hdrLedger&&(data.wallets||[]).find(w=>w.id===hdrLedger)&&(()=>{const w=data.wallets.find(x=>x.id===hdrLedger);return <LedgerModal title={w.name} color={w.color} cur={w.currency} balance={walletBalance(data,w)} rows={walletLedger(data,w)} month={ym} setData={setData} onClose={()=>setHdrLedger(null)} startLabel={w.type==='credit'?'起始欠款':'起始金額'} startVal={fmtCur(Math.abs(w.start),w.currency)} note={w.type==='credit'?'信用卡：負數代表欠款':''}/>})()}
     {msg&&<div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] pointer-events-none sticker bg-white px-4 py-3 font-bold max-w-[92vw] text-center wobble" role="status">{msg}</div>}
     <Celebrate queue={queue} onNext={()=>setQueue(q=>q.slice(1))}/>
   </div>;
