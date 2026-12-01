@@ -86,7 +86,7 @@ function normalize(d){
     records:Array.isArray(d.records)?d.records.filter(r=>r&&r.date&&!isNaN(r.amount)).map(r=>({id:String(r.id||uid()),type:r.type==='income'?'income':'expense',date:String(r.date),amount:Number(r.amount),category:String(r.category||'其他'),note:String(r.note||'')})):[],
     categories:{expense:exp,income:Array.isArray(cats.income)?cats.income.map(String):e.categories.income},
     banks:Array.isArray(d.banks)?d.banks.map((b,i)=>({id:String(b.id||uid()),name:String(b.name||'無名銀行'),color:b.color||BANK_COLORS[i%BANK_COLORS.length]})):[],
-    funds:Array.isArray(d.funds)?d.funds.map(f=>({id:String(f.id||uid()),bankId:String(f.bankId),name:String(f.name||'神秘基金'),goal:Number(f.goal)||0})):[],
+    funds:Array.isArray(d.funds)?d.funds.map(f=>({id:String(f.id||uid()),bankId:String(f.bankId),name:String(f.name||'備用金')})):[],
     deposits:Array.isArray(d.deposits)?d.deposits.filter(x=>x&&!isNaN(x.amount)).map(x=>({id:String(x.id||uid()),bankId:String(x.bankId),fundId:String(x.fundId),amount:Number(x.amount),date:String(x.date),note:String(x.note||'')})):[],
     missions:d.missions&&typeof d.missions==='object'?Object.fromEntries(Object.entries(d.missions).map(([k,v])=>[k,Array.isArray(v)?v.map(m=>({id:String(m.id||uid()),type:m.type,title:String(m.title||''),target:Number(m.target)||0,scope:String(m.scope||'all'),done:!!m.done,celebrated:!!m.celebrated})):[]])):{}
   };
@@ -111,16 +111,16 @@ function sampleData(){
     R('expense',P,14,780,'美食','手搖飲集點'),R('expense',P,17,1500,'娛樂','演唱會周邊'),R('expense',P,22,650,'娛樂','桌遊店'),R('expense',P,25,390,'寵物','貓罐頭'),
   ];
   const b1={id:uid(),name:'小豬銀行',color:BANK_COLORS[0]},b2={id:uid(),name:'鯨魚銀行',color:BANK_COLORS[1]};
-  const f1={id:uid(),bankId:b1.id,name:'旅遊基金',goal:30000},f2={id:uid(),bankId:b1.id,name:'緊急預備金',goal:60000},f3={id:uid(),bankId:b2.id,name:'夢想基金（新電腦）',goal:45000};
+  const f1={id:uid(),bankId:b1.id,name:'備用金'},f2={id:uid(),bankId:b1.id,name:'緊急備用金'},f3={id:uid(),bankId:b2.id,name:'投資'},f4={id:uid(),bankId:b2.id,name:'美金'};
   const D=(f,ym,day,amount,note)=>({id:uid(),bankId:f.bankId,fundId:f.id,amount,date:d(ym,day),note});
-  const deposits=[D(f1,P,3,3000,'沖繩先存起來'),D(f2,P,3,5000,''),D(f3,P,21,2000,'獎金入袋'),D(f1,C,2,2500,''),D(f2,C,2,4000,'穩穩的'),D(f3,C,9,1500,'家教收入分一點')];
+  const deposits=[D(f1,P,3,3000,'日常週轉'),D(f2,P,3,5000,''),D(f3,P,21,2000,'獎金丟 ETF'),D(f1,C,2,2500,''),D(f2,C,2,4000,'穩穩的'),D(f3,C,9,1000,'定期定額'),D(f4,C,10,500,'換美金等出國')];
   const M=(type,title,target,scope,extra={})=>({id:uid(),type,title,target,scope,done:false,celebrated:false,...extra});
   const missions={
     [C]:[M('income','本月收入衝到 NT$ 45,000',45000,'all'),M('expense','「美食」花費不超過 NT$ 3,000',3000,'美食'),M('expense','總支出守在 NT$ 22,000 以內',22000,'all'),M('saving','本月存進 NT$ 10,000',10000,'all'),M('custom','一週自己帶便當 3 天',0,'all'),M('custom','取消一個沒在用的訂閱',0,'all',{done:true,celebrated:true})],
     [P]:[M('income','收入達到 NT$ 44,000',44000,'all',{celebrated:true}),M('expense','「娛樂」不超過 NT$ 2,500',2500,'娛樂',{celebrated:true}),M('saving','存進 NT$ 8,000',8000,'all',{celebrated:true})]
   };
   const e=emptyData();
-  return{...e,records,categories:{expense:[...e.categories.expense,'寵物'],income:e.categories.income},banks:[b1,b2],funds:[f1,f2,f3],deposits,missions};
+  return{...e,records,categories:{expense:[...e.categories.expense,'寵物'],income:e.categories.income},banks:[b1,b2],funds:[f1,f2,f3,f4],deposits,missions};
 }
 
 /* ========== 計算 ========== */
@@ -210,19 +210,22 @@ function loadMascotImg(party){return new Promise(res=>{const img=new Image();img
 /* ========== 小元件 ========== */
 function Bar({pct,color}){return <div className="bar" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin="0" aria-valuemax="100"><i className={pct<=0?'zero':''} style={{width:`${Math.max(0,Math.min(100,pct))}%`,backgroundColor:color}}/></div>}
 function Field({label,children}){return <label className="block"><span className="block text-sm font-bold mb-1">{label}</span>{children}</label>}
-function ConfirmBtn({children,onConfirm,className='',ask='確定？再按一次'}){
-  const[arm,setArm]=useState(false);
-  useEffect(()=>{if(!arm)return;const t=setTimeout(()=>setArm(false),3000);return()=>clearTimeout(t)},[arm]);
-  return <button type="button" className={`btn ${arm?'bg-bub':'bg-white'} ${className}`} onClick={()=>{if(arm){setArm(false);onConfirm()}else setArm(true)}}>{arm?ask:children}</button>;
+function ConfirmBtn({children,onConfirm,className='',ask='確定要這樣做嗎？',okText='確定',bg='bg-white'}){
+  const[open,setOpen]=useState(false);
+  return <><button type="button" className={`btn ${bg} ${className}`} onClick={()=>setOpen(true)}>{children}</button>
+    {open&&<Modal title="再確認一下" onClose={()=>setOpen(false)}>
+      <div className="flex items-start gap-3"><Coin size={64}/><p className="text-lg font-bold pt-2">{ask}</p></div>
+      <div className="grid grid-cols-2 gap-3 mt-5"><button type="button" className="btn bg-white" onClick={()=>setOpen(false)}>先不要</button><button type="button" className="btn bg-bub" autoFocus onClick={()=>{setOpen(false);onConfirm()}}>{okText}</button></div>
+    </Modal>}</>;
 }
 function Empty({title,sub,children}){return <div className="card p-6 sm:p-8 text-center flex flex-col items-center gap-3"><Coin size={96} className="bounce"/><p className="text-xl font-bold">{title}</p>{sub&&<p className="text-ink/70 max-w-md">{sub}</p>}<div className="flex flex-wrap gap-3 justify-center">{children}</div></div>}
 function Modal({onClose,children,title}){
   useEffect(()=>{const k=e=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[onClose]);
-  return <div className="fixed inset-0 z-40 bg-ink/50 flex items-end sm:items-center justify-center p-3" onClick={onClose}>
+  return ReactDOM.createPortal(<div className="fixed inset-0 z-40 bg-ink/50 flex items-end sm:items-center justify-center p-3" onClick={onClose}>
     <div className="card wobble w-full max-w-lg max-h-[92vh] overflow-y-auto p-5" onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
       <div className="flex items-center justify-between gap-3 mb-4"><h2 className="text-2xl font-bold">{title}</h2><button className="btn bg-white !px-3" onClick={onClose} aria-label="關閉">✕</button></div>
       {children}
-    </div></div>;
+    </div></div>,document.body);
 }
 
 function PieIcon(){return <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" className="shrink-0"><circle cx="32" cy="32" r="27" fill="#FFD23F" stroke="#16121f" strokeWidth="4"/><path d="M32 32 L32 5 A27 27 0 0 1 58 38 Z" fill="#FF6B6B" stroke="#16121f" strokeWidth="4" strokeLinejoin="round"/><path d="M32 32 L58 38 A27 27 0 0 1 40 58 Z" fill="#4D96FF" stroke="#16121f" strokeWidth="4" strokeLinejoin="round"/><path d="M44 44 v14 M38 52 l6 6 6-6" stroke="#16121f" strokeWidth="0"/></svg>}
@@ -308,7 +311,7 @@ function MissionWall({data,setData,ym,st,toast}){
             <div className="flex justify-between gap-2 text-sm flex-wrap"><span className="num text-base">{money(ev.cur)} / {money(ev.target)}</span><span className={`font-bold ${ev.over?'text-red-600':''}`}>{ev.label}</span></div>
             {m.type==='expense'&&!ev.over&&!ev.achieved&&<p className="text-xs text-ink/60">守錢任務在月份結束、且沒超支時判定破關。</p>}
           </>:<button className={`btn ${m.done?'bg-mint':'bg-white'}`} onClick={()=>setList(l=>l.map(x=>x.id===m.id?{...x,done:!x.done}:x))} aria-pressed={m.done}>{m.done?'✔ 已完成（點我取消）':'□ 完成了！打勾'}</button>}
-          <div className="mt-auto flex justify-end"><ConfirmBtn className="!min-h-[36px] !py-1 text-sm" onConfirm={()=>setList(l=>l.filter(x=>x.id!==m.id))}>刪除</ConfirmBtn></div>
+          <div className="mt-auto flex justify-end"><ConfirmBtn className="!min-h-[36px] !py-1 text-sm" ask={`要把「${m.title}」從任務牆撕下來嗎？`} okText="撕掉它" onConfirm={()=>setList(l=>l.filter(x=>x.id!==m.id))}>刪除</ConfirmBtn></div>
         </article>})}
     </div>}
     {open&&<MissionForm data={data} onClose={()=>setOpen(false)} onSave={m=>{setList(l=>[...l,m]);setOpen(false);toast('任務貼上牆了，開始闖關！')}}/>}
@@ -413,51 +416,73 @@ function Analysis({data,ym,st,toast}){
 }
 
 /* ========== 多銀行儲蓄 ========== */
+const FUND_PRESETS=['備用金','緊急備用金','投資','美金','定存','旅遊基金','夢想基金','教育基金','退休金'];
+function ItemPicker({value,onChange,extra=[]}){
+  const opts=[...FUND_PRESETS,...extra.filter(x=>!FUND_PRESETS.includes(x))];
+  const isCustom=value!==''&&!opts.includes(value)||value==='__custom';
+  const[custom,setCustom]=useState(isCustom&&value!=='__custom'?value:'');
+  const sel=isCustom?'__custom':value;
+  return <div className="space-y-2">
+    <select className="inp" value={sel} onChange={e=>{const v=e.target.value;if(v==='__custom'){onChange(custom.trim()||'__custom')}else onChange(v)}}>
+      {opts.map(o=><option key={o} value={o}>{o}</option>)}<option value="__custom">＋ 其他（自己取名）</option>
+    </select>
+    {sel==='__custom'&&<input className="inp" value={custom} onChange={e=>{setCustom(e.target.value);onChange(e.target.value.trim()||'__custom')}} placeholder="輸入項目名稱，例如：日幣" maxLength={20} aria-label="自訂項目名稱"/>}
+  </div>;
+}
 function Savings({data,setData,ym,toast}){
+  const defDate=()=>ym===curMonth()?todayStr():`${ym}-01`;
   const[bankName,setBankName]=useState('');
-  const[fund,setFund]=useState({bankId:'',name:'',goal:''});
-  const[dep,setDep]=useState({bankId:'',fundId:'',amount:'',date:ym===curMonth()?todayStr():`${ym}-01`,note:''});
+  const[fund,setFund]=useState({bankId:'',name:FUND_PRESETS[0]});
+  const[dep,setDep]=useState({bankId:'',item:FUND_PRESETS[0],amount:'',date:defDate(),note:''});
   const banks=data.banks;const fundsOf=id=>data.funds.filter(f=>f.bankId===id);
   const fundTotal=id=>sum(data.deposits.filter(x=>x.fundId===id));const bankTotal=id=>sum(data.deposits.filter(x=>x.bankId===id));
   useEffect(()=>{if(!banks.find(b=>b.id===fund.bankId)&&banks[0])setFund(p=>({...p,bankId:banks[0].id}));
-    if(!banks.find(b=>b.id===dep.bankId)&&banks[0])setDep(p=>({...p,bankId:banks[0].id,fundId:''}))},[banks]);
-  useEffect(()=>{const fs=fundsOf(dep.bankId);if(!fs.find(f=>f.id===dep.fundId))setDep(p=>({...p,fundId:fs[0]?fs[0].id:''}))},[dep.bankId,data.funds]);
-  useEffect(()=>{setDep(p=>({...p,date:p.date.slice(0,7)===ym?p.date:(ym===curMonth()?todayStr():`${ym}-01`)}))},[ym]);
+    if(!banks.find(b=>b.id===dep.bankId)&&banks[0])setDep(p=>({...p,bankId:banks[0].id}))},[banks]);
+  useEffect(()=>{const fs=fundsOf(dep.bankId);if(fs.length&&!fs.some(f=>f.name===dep.item))setDep(p=>({...p,item:fs[0].name}))},[dep.bankId]);
+  useEffect(()=>{setDep(p=>({...p,date:p.date.slice(0,7)===ym?p.date:defDate()}))},[ym]);
+  const customNames=[...new Set(data.funds.map(f=>f.name))];
+  const validName=n=>n&&n!=='__custom';
   const addBank=e=>{e.preventDefault();const n=bankName.trim();if(!n)return;setData(d=>({...d,banks:[...d.banks,{id:uid(),name:n,color:BANK_COLORS[d.banks.length%BANK_COLORS.length]}]}));setBankName('');toast(`「${n}」開張大吉！`)};
-  const addFund=e=>{e.preventDefault();if(!fund.bankId||!fund.name.trim())return;setData(d=>({...d,funds:[...d.funds,{id:uid(),bankId:fund.bankId,name:fund.name.trim(),goal:Number(fund.goal)||0}]}));setFund(p=>({...p,name:'',goal:''}));toast('新的儲蓄項目建立好了')};
-  const addDep=e=>{e.preventDefault();const a=Number(dep.amount);if(!(a>0)||!dep.fundId)return;setData(d=>({...d,deposits:[...d.deposits,{id:uid(),bankId:dep.bankId,fundId:dep.fundId,amount:a,date:dep.date,note:dep.note.trim()}]}));setDep(p=>({...p,amount:'',note:''}));toast('叮咚！存款入帳，撲滿笑開懷')};
+  const addFund=e=>{e.preventDefault();const n=fund.name;if(!fund.bankId||!validName(n))return;
+    if(fundsOf(fund.bankId).some(f=>f.name===n)){toast(`這間銀行已經有「${n}」了`);return}
+    setData(d=>({...d,funds:[...d.funds,{id:uid(),bankId:fund.bankId,name:n}]}));toast(`「${n}」項目建立好了`)};
+  const addDep=e=>{e.preventDefault();const a=Number(dep.amount),n=dep.item;if(!(a>0)||!dep.bankId||!validName(n))return;
+    setData(d=>{let f=d.funds.find(x=>x.bankId===dep.bankId&&x.name===n);const funds=f?d.funds:[...d.funds,(f={id:uid(),bankId:dep.bankId,name:n})];
+      return{...d,funds,deposits:[...d.deposits,{id:uid(),bankId:dep.bankId,fundId:f.id,amount:a,date:dep.date,note:dep.note.trim()}]}});
+    setDep(p=>({...p,amount:'',note:''}));toast('叮咚！存款入帳，撲滿笑開懷')};
   const delBank=id=>setData(d=>({...d,banks:d.banks.filter(b=>b.id!==id),funds:d.funds.filter(f=>f.bankId!==id),deposits:d.deposits.filter(x=>x.bankId!==id)}));
   const delFund=id=>setData(d=>({...d,funds:d.funds.filter(f=>f.id!==id),deposits:d.deposits.filter(x=>x.fundId!==id)}));
   const monthDeps=data.deposits.filter(x=>x.date.slice(0,7)===ym).sort((a,b)=>b.date.localeCompare(a.date));
   const nameOf=(arr,id)=>(arr.find(x=>x.id===id)||{}).name||'（已刪除）';
   const grand=sum(data.deposits);
+  const ITEM_COLORS=['#4D96FF','#FF6B9D','#6BCB77','#C77DFF','#FF9F1C','#2EC4B6'];
   return <section className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-3"><h2 className="text-2xl sm:text-3xl font-bold ondark">多銀行 × 多項目儲蓄</h2><p className="sticker bg-sky px-4 py-2 font-bold">全部存款 <span className="num text-xl">{money(grand)}</span></p></div>
-    {banks.length===0?<Empty title="還沒有任何銀行" sub="先建立一間銀行（例如：小豬銀行），再幫它加上旅遊基金、緊急預備金等儲蓄項目。"/>:
-    <div className="grid gap-5 md:grid-cols-2">{banks.map(b=><article key={b.id} className="card overflow-hidden">
-      <header className="p-4 border-b-[3px] border-ink flex items-center justify-between gap-2" style={{background:b.color}}><div><h3 className="text-xl font-bold">{b.name}</h3><p className="num text-2xl">{money(bankTotal(b.id))}</p></div><ConfirmBtn className="text-sm !min-h-[36px] !py-1" ask="連同項目一起刪？" onConfirm={()=>delBank(b.id)}>刪除銀行</ConfirmBtn></header>
-      <ul className="p-4 space-y-4">{fundsOf(b.id).length===0&&<li className="text-ink/60 text-sm">這間銀行還沒有儲蓄項目。</li>}
-        {fundsOf(b.id).map(f=>{const t=fundTotal(f.id),p=f.goal?t/f.goal*100:0;return <li key={f.id}>
-          <div className="flex justify-between gap-2 items-center"><span className="font-bold">{f.name}</span><span className="flex items-center gap-2">{f.goal>0&&<span className="num text-sm">{Math.round(p)}%</span>}<button className="text-xs underline text-ink/60 min-h-[32px]" onClick={()=>delFund(f.id)} aria-label={`刪除 ${f.name}`}>刪除</button></span></div>
-          <Bar pct={f.goal?p:100} color={p>=100?'#FFD23F':'#4D96FF'}/>
-          <p className="text-xs num mt-1">{money(t)}{f.goal>0?` / ${money(f.goal)}`:'（未設目標）'}{p>=100&&f.goal>0?'　目標達成！':''}</p>
+    {banks.length===0?<Empty title="還沒有任何銀行" sub="先在下方建立一間銀行（例如：小豬銀行），存錢時再從選單挑項目：備用金、投資、美金……"/>:
+    <div className="grid gap-5 md:grid-cols-2">{banks.map(b=>{const bt=bankTotal(b.id);return <article key={b.id} className="card overflow-hidden">
+      <header className="p-4 border-b-[3px] border-ink flex items-center justify-between gap-2" style={{background:b.color}}><div><h3 className="text-xl font-bold">{b.name}</h3><p className="num text-2xl">{money(bt)}</p></div><ConfirmBtn className="text-sm !min-h-[36px] !py-1" ask={`要刪除「${b.name}」嗎？底下的項目和存款紀錄會一起消失。`} okText="刪除銀行" onConfirm={()=>delBank(b.id)}>刪除銀行</ConfirmBtn></header>
+      <ul className="p-4 space-y-4">{fundsOf(b.id).length===0&&<li className="text-ink/60 text-sm">這間銀行還沒有儲蓄項目，存第一筆錢時選個項目就會自動建立。</li>}
+        {fundsOf(b.id).map((f,i)=>{const t=fundTotal(f.id),p=bt?t/bt*100:0;return <li key={f.id}>
+          <div className="flex justify-between gap-2 items-center"><span className="font-bold">{f.name}</span><span className="flex items-center gap-2"><span className="num">{money(t)}</span><ConfirmBtn className="!min-h-[32px] !px-2 !py-0 text-xs" ask={`要刪除「${b.name}－${f.name}」和它的存款紀錄嗎？`} okText="刪除項目" onConfirm={()=>delFund(f.id)}>刪除</ConfirmBtn></span></div>
+          <Bar pct={p} color={ITEM_COLORS[i%ITEM_COLORS.length]}/>
+          <p className="text-xs mt-1">佔這間銀行的 <span className="num">{Math.round(p)}%</span></p>
         </li>})}</ul>
-    </article>)}</div>}
+    </article>})}</div>}
     <div className="grid gap-5 lg:grid-cols-3">
       <form onSubmit={addDep} className="card p-5 space-y-3" style={{background:'#E3F0FF'}}><h3 className="text-xl font-bold">存一筆錢</h3>
-        {data.funds.length===0?<p className="text-sm text-ink/70">先建立銀行與儲蓄項目，才能存錢喔。</p>:<>
+        {banks.length===0?<p className="text-sm text-ink/70">先在右邊開一間銀行，才能存錢喔。</p>:<>
         <Field label="存入哪間銀行"><select className="inp" value={dep.bankId} onChange={e=>setDep(p=>({...p,bankId:e.target.value}))}>{banks.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-        <Field label="儲蓄項目"><select className="inp" value={dep.fundId} onChange={e=>setDep(p=>({...p,fundId:e.target.value}))}>{fundsOf(dep.bankId).length===0&&<option value="">（此銀行尚無項目）</option>}{fundsOf(dep.bankId).map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></Field>
-        <div className="grid grid-cols-2 gap-3"><Field label="金額"><input className="inp" type="number" inputMode="numeric" min="1" value={dep.amount} onChange={e=>setDep(p=>({...p,amount:e.target.value}))} required/></Field><Field label="日期"><input className="inp" type="date" value={dep.date} onChange={e=>setDep(p=>({...p,date:e.target.value}))} required/></Field></div>
+        <Field label="儲蓄項目"><ItemPicker key={dep.bankId} value={dep.item} extra={customNames} onChange={v=>setDep(p=>({...p,item:v}))}/></Field>
+        <div className="grid grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3"><Field label="金額"><input className="inp" type="number" inputMode="numeric" min="1" value={dep.amount} onChange={e=>setDep(p=>({...p,amount:e.target.value}))} required/></Field><Field label="日期"><input className="inp" type="date" value={dep.date} onChange={e=>setDep(p=>({...p,date:e.target.value}))} required/></Field></div>
         <input className="inp" value={dep.note} onChange={e=>setDep(p=>({...p,note:e.target.value}))} placeholder="備註（選填）" aria-label="存款備註" maxLength={30}/>
-        <button className="btn bg-sky w-full" disabled={!dep.fundId}>存進去！</button></>}
+        <button className="btn bg-sky w-full" disabled={!validName(dep.item)}>存進去！</button>
+        <p className="text-xs text-ink/60">選到這間銀行還沒有的項目，會自動幫你建立。</p></>}
       </form>
-      <form onSubmit={addFund} className="card p-5 space-y-3"><h3 className="text-xl font-bold">新增儲蓄項目</h3>
+      <form onSubmit={addFund} className="card p-5 space-y-3"><h3 className="text-xl font-bold">先建立儲蓄項目</h3>
         {banks.length===0?<p className="text-sm text-ink/70">請先在右邊建立銀行。</p>:<>
         <Field label="所屬銀行"><select className="inp" value={fund.bankId} onChange={e=>setFund(p=>({...p,bankId:e.target.value}))}>{banks.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-        <Field label="項目名稱"><input className="inp" value={fund.name} onChange={e=>setFund(p=>({...p,name:e.target.value}))} placeholder="例如：旅遊基金" maxLength={20} required/></Field>
-        <Field label="目標金額（選填）"><input className="inp" type="number" inputMode="numeric" min="0" value={fund.goal} onChange={e=>setFund(p=>({...p,goal:e.target.value}))} placeholder="30000"/></Field>
-        <button className="btn bg-mint w-full">建立項目</button></>}
+        <Field label="項目"><ItemPicker value={fund.name} extra={customNames} onChange={v=>setFund(p=>({...p,name:v}))}/></Field>
+        <button className="btn bg-mint w-full" disabled={!validName(fund.name)}>建立項目</button></>}
       </form>
       <form onSubmit={addBank} className="card p-5 space-y-3"><h3 className="text-xl font-bold">新增銀行</h3>
         <Field label="銀行名稱"><input className="inp" value={bankName} onChange={e=>setBankName(e.target.value)} placeholder="例如：A 銀行、小豬銀行" maxLength={20} required/></Field>
@@ -473,28 +498,30 @@ function Savings({data,setData,ym,toast}){
 
 /* ========== 資料管理 ========== */
 function DataPanel({data,setData,toast}){
-  const[text,setText]=useState('');const fileRef=useRef(null);
-  const exportJson=async()=>{const s=JSON.stringify(data,null,2);const r=await saveFile(`錢錢闖關備份-${todayStr()}.json`,new Blob([s],{type:'application/json'}));setText(s);toast(r==='declined'?'已取消下載；備份內容也放在下方文字框，可直接複製':'備份已匯出！下方文字框也有一份可複製')};
+  const[text,setText]=useState('');
+  const exportJson=async()=>{const s=JSON.stringify(data,null,2);setText(s);const r=await saveFile(`錢錢闖關備份-${todayStr()}.json`,new Blob([s],{type:'application/json'}));toast(r==='declined'?'已取消下載；備份內容在下方文字框，可直接複製':'備份已匯出！下方文字框也有一份')};
   const doImport=raw=>{try{const obj=JSON.parse(raw);if(!obj||!Array.isArray(obj.records))throw 0;setData(normalize(obj));toast('備份匯入成功，時光機啟動！')}catch(e){toast('這份 JSON 看起來怪怪的，匯入失敗')}};
-  const copy=async()=>{try{await navigator.clipboard.writeText(text);toast('已複製到剪貼簿')}catch(e){toast('無法自動複製，請手動全選文字')}};
+  const copy=async()=>{try{await navigator.clipboard.writeText(text);toast('已複製到剪貼簿')}catch(e){const ta=document.getElementById('json-box');if(ta){ta.focus();ta.select()}toast('已幫你全選，請按 Ctrl/Cmd＋C 複製')}};
   const counts=[['收支紀錄',data.records.length],['銀行',data.banks.length],['儲蓄項目',data.funds.length],['存款紀錄',data.deposits.length],['有任務的月份',Object.values(data.missions).filter(l=>l.length).length]];
   return <section className="grid gap-5 md:grid-cols-2">
     <div className="card p-5 space-y-4"><h2 className="text-2xl font-bold">資料百寶箱</h2>
       <p className="text-ink/70">所有任務牆、收支、銀行與儲蓄設定都會自動存在這台裝置的瀏覽器（localStorage）裡。</p>
       <div className="flex flex-wrap gap-2">{counts.map(([l,n])=><span key={l} className="sticker bg-white px-3 py-1 text-sm font-bold">{l} <span className="num">{n}</span></span>)}</div>
       <div className="flex flex-wrap gap-3">
-        <ConfirmBtn className="!bg-sun" ask="會覆蓋目前資料，再按一次" onConfirm={()=>{setData(sampleData());toast('趣味範例資料載入完成，去任務牆看看！')}}>載入趣味範例資料</ConfirmBtn>
-        <ConfirmBtn ask="真的要全部清空？" onConfirm={()=>{setData(emptyData());toast('一切歸零，重新出發！')}}>清空所有資料</ConfirmBtn>
+        <ConfirmBtn bg="bg-sun" ask="載入範例資料會覆蓋你目前的所有資料，確定要載入嗎？" okText="載入範例" onConfirm={()=>{setData(sampleData());toast('趣味範例資料載入完成，去任務牆看看！')}}>載入趣味範例資料</ConfirmBtn>
+        <ConfirmBtn ask="真的要清空所有資料嗎？清掉就回不來了（建議先匯出備份）。" okText="全部清空" onConfirm={()=>{setData(emptyData());toast('一切歸零，重新出發！')}}>清空所有資料</ConfirmBtn>
       </div>
       <h3 className="text-lg font-bold pt-2">支出分類</h3>
-      <div className="flex flex-wrap gap-2">{data.categories.expense.map(c=><span key={c} className="sticker px-3 py-1 text-sm font-bold flex items-center gap-2" style={{background:catColor(c,data.categories.expense)}}>{c}{!BASE_COLORS[c]&&<button aria-label={`移除分類 ${c}`} onClick={()=>setData(d=>({...d,categories:{...d.categories,expense:d.categories.expense.filter(x=>x!==c)}}))}>✕</button>}</span>)}</div>
+      <div className="flex flex-wrap gap-2">{data.categories.expense.map(c=><span key={c} className="sticker px-3 py-1 text-sm font-bold flex items-center gap-2" style={{background:catColor(c,data.categories.expense)}}>{c}{!BASE_COLORS[c]&&<button className="min-w-[24px] min-h-[24px]" aria-label={`移除分類 ${c}`} onClick={()=>setData(d=>({...d,categories:{...d.categories,expense:d.categories.expense.filter(x=>x!==c)}}))}>✕</button>}</span>)}</div>
       <p className="text-xs text-ink/60">移除分類不會刪除已記錄的支出；「美食／娛樂／必要支出」為固定主分類。</p>
     </div>
     <div className="card p-5 space-y-3"><h2 className="text-2xl font-bold">備份與還原</h2>
-      <div className="flex flex-wrap gap-2"><button className="btn bg-sky" onClick={exportJson}>匯出 JSON 備份</button><button className="btn bg-white" onClick={()=>fileRef.current&&fileRef.current.click()}>從檔案匯入</button>
-        <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>doImport(String(rd.result));rd.readAsText(f);e.target.value=''}}/></div>
-      <textarea className="inp font-mono text-xs h-48" value={text} onChange={e=>setText(e.target.value)} placeholder="匯出後備份 JSON 會出現在這裡；也可以把 JSON 貼進來再按「貼上匯入」。" aria-label="JSON 備份內容"/>
-      <div className="flex flex-wrap gap-2"><button className="btn bg-white" onClick={copy} disabled={!text}>複製</button><ConfirmBtn ask="會覆蓋目前資料，再按一次" onConfirm={()=>doImport(text)}>貼上匯入</ConfirmBtn></div>
+      <div className="flex flex-wrap gap-2"><button type="button" className="btn bg-sky" onClick={exportJson}>匯出 JSON 備份</button>
+        <label className="btn bg-white inline-flex items-center focus-within:outline focus-within:outline-[3px] focus-within:outline-dashed focus-within:outline-sky">從檔案匯入
+          <input type="file" accept="application/json,.json,text/plain" className="sr-only" onChange={e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{setText(String(rd.result));doImport(String(rd.result))};rd.readAsText(f);e.target.value=''}}/></label></div>
+      <textarea id="json-box" className="inp font-mono text-xs h-48" value={text} onChange={e=>setText(e.target.value)} placeholder="按「匯出 JSON 備份」後內容會出現在這裡；也可以把備份 JSON 貼進來，再按「貼上匯入」。" aria-label="JSON 備份內容"/>
+      <div className="flex flex-wrap gap-2"><button type="button" className="btn bg-white" onClick={copy} disabled={!text}>複製</button>
+        {text.trim()?<ConfirmBtn bg="bg-mint" ask="匯入會用這份備份覆蓋目前的所有資料，確定嗎？" okText="匯入" onConfirm={()=>doImport(text)}>貼上匯入</ConfirmBtn>:<button type="button" className="btn bg-white" disabled>貼上匯入</button>}</div>
     </div>
   </section>;
 }
@@ -552,7 +579,7 @@ function App(){
       {tab==='data'&&<DataPanel data={data} setData={setData} toast={toast}/>}
       {data.records.length===0&&data.banks.length===0&&tab!=='data'&&<p className="text-center mt-6 ondark"><button className="underline font-bold" onClick={()=>setTab('data')}>想先玩玩看？到「資料百寶箱」載入趣味範例資料</button></p>}
     </main>
-    {msg&&<div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] sticker bg-white px-4 py-3 font-bold max-w-[92vw] text-center wobble" role="status">{msg}</div>}
+    {msg&&<div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] pointer-events-none sticker bg-white px-4 py-3 font-bold max-w-[92vw] text-center wobble" role="status">{msg}</div>}
     <Celebrate queue={queue} onNext={()=>setQueue(q=>q.slice(1))}/>
   </div>;
 }
