@@ -83,7 +83,7 @@ function normalize(d){
   const exp=Array.isArray(cats.expense)?cats.expense.map(String):e.categories.expense;
   ['美食','娛樂','必要支出'].forEach(c=>{if(!exp.includes(c))exp.unshift(c)});
   return{
-    records:Array.isArray(d.records)?d.records.filter(r=>r&&r.date&&!isNaN(r.amount)).map(r=>({id:String(r.id||uid()),type:r.type==='income'?'income':'expense',date:String(r.date),amount:Number(r.amount),category:String(r.category||'其他'),note:String(r.note||'')})):[],
+    records:Array.isArray(d.records)?d.records.filter(r=>r&&r.date&&!isNaN(r.amount)).map(r=>({id:String(r.id||uid()),type:r.type==='income'?'income':'expense',date:String(r.date),amount:Number(r.amount),category:String(r.category||'其他'),note:String(r.note||''),...(/^\d{4}-\d{2}$/.test(r.month||'')&&r.month!==String(r.date).slice(0,7)?{month:r.month}:{})})):[],
     categories:{expense:exp,income:Array.isArray(cats.income)?cats.income.map(String):e.categories.income},
     banks:Array.isArray(d.banks)?d.banks.map((b,i)=>({id:String(b.id||uid()),name:String(b.name||'無名銀行'),color:b.color||BANK_COLORS[i%BANK_COLORS.length]})):[],
     funds:Array.isArray(d.funds)?d.funds.map(f=>({id:String(f.id||uid()),bankId:String(f.bankId),name:String(f.name||'備用金')})):[],
@@ -100,13 +100,13 @@ function sampleData(){
   const d=(ym,day)=>`${ym}-${pad(day)}`;
   const R=(type,ym,day,amount,category,note)=>({id:uid(),type,date:d(ym,day),amount,category,note});
   const records=[
-    R('income',C,1,42000,'薪水','老闆今天很大方（才怪，是固定薪水）'),R('income',C,8,3500,'打工','週末當家教'),
+    {...R('income',P,20,21000,'薪水','本月薪水（第 1 筆）')},{...R('income',C,5,21000,'薪水','上月薪水（第 2 筆）'),month:P},{...R('income',C,20,21000,'薪水','本月薪水（第 1 筆）')},R('income',C,8,3500,'打工','週末當家教'),
     R('expense',C,2,280,'美食','深夜豚骨拉麵'),R('expense',C,3,65,'美食','珍奶半糖少冰'),R('expense',C,6,890,'美食','麻辣火鍋聚餐'),
     R('expense',C,9,220,'美食','假文青早午餐'),R('expense',C,12,350,'美食','夜市掃街'),R('expense',C,15,540,'美食','韓式炸雞配啤酒'),
     R('expense',C,5,320,'娛樂','電影＋爆米花'),R('expense',C,11,990,'娛樂','遊戲課金（手滑）'),R('expense',C,18,450,'娛樂','KTV 唱到破音'),
     R('expense',C,1,12000,'必要支出','房租'),R('expense',C,4,599,'必要支出','電話費'),R('expense',C,7,1280,'必要支出','交通月票'),R('expense',C,10,860,'必要支出','水電瓦斯'),
     R('expense',C,13,420,'寵物','主子的貓砂'),
-    R('income',P,1,42000,'薪水','固定薪水'),R('income',P,20,2000,'獎金','發票中了兩百……乘以十'),
+    R('income',P,20,2000,'獎金','發票中了兩百……乘以十'),
     R('expense',P,1,12000,'必要支出','房租'),R('expense',P,5,1280,'必要支出','交通月票'),R('expense',P,9,2350,'美食','生日大餐'),
     R('expense',P,14,780,'美食','手搖飲集點'),R('expense',P,17,1500,'娛樂','演唱會周邊'),R('expense',P,22,650,'娛樂','桌遊店'),R('expense',P,25,390,'寵物','貓罐頭'),
   ];
@@ -116,7 +116,7 @@ function sampleData(){
   const deposits=[D(f1,P,3,3000,'日常週轉'),D(f2,P,3,5000,''),D(f3,P,21,2000,'獎金丟 ETF'),D(f1,C,2,2500,''),D(f2,C,2,4000,'穩穩的'),D(f3,C,9,1000,'定期定額'),D(f4,C,10,500,'換美金等出國')];
   const M=(type,title,target,scope,extra={})=>({id:uid(),type,title,target,scope,done:false,celebrated:false,...extra});
   const missions={
-    [C]:[M('income','本月收入衝到 NT$ 45,000',45000,'all'),M('expense','「美食」花費不超過 NT$ 3,000',3000,'美食'),M('expense','總支出守在 NT$ 22,000 以內',22000,'all'),M('saving','本月存進 NT$ 10,000',10000,'all'),M('custom','一週自己帶便當 3 天',0,'all'),M('custom','取消一個沒在用的訂閱',0,'all',{done:true,celebrated:true})],
+    [C]:[M('income','本月收入衝到 NT$ 24,000',24000,'all'),M('expense','「美食」花費不超過 NT$ 3,000',3000,'美食'),M('expense','總支出守在 NT$ 22,000 以內',22000,'all'),M('saving','本月存進 NT$ 10,000',10000,'all'),M('custom','一週自己帶便當 3 天',0,'all'),M('custom','取消一個沒在用的訂閱',0,'all',{done:true,celebrated:true})],
     [P]:[M('income','收入達到 NT$ 44,000',44000,'all',{celebrated:true}),M('expense','「娛樂」不超過 NT$ 2,500',2500,'娛樂',{celebrated:true}),M('saving','存進 NT$ 8,000',8000,'all',{celebrated:true})]
   };
   const e=emptyData();
@@ -124,8 +124,12 @@ function sampleData(){
 }
 
 /* ========== 計算 ========== */
+// 歸屬月份：紀錄有 month 時以它為準（例如 12/5 入帳的 11 月薪水），否則用入帳日期的月份
+const belongOf=r=>r.month||r.date.slice(0,7);
+const shortDate=d=>`${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`;
+const mLabel=ym=>`${Number(ym.slice(5,7))} 月`;
 function monthStats(data,ym){
-  const recs=data.records.filter(r=>r.date.slice(0,7)===ym);
+  const recs=data.records.filter(r=>belongOf(r)===ym);
   const inc=recs.filter(r=>r.type==='income'),exp=recs.filter(r=>r.type==='expense');
   const deps=data.deposits.filter(x=>x.date.slice(0,7)===ym);
   const byCat={};exp.forEach(r=>{byCat[r.category]=(byCat[r.category]||0)+r.amount});
@@ -341,37 +345,56 @@ function MissionForm({data,onClose,onSave}){
 
 /* ========== 收支紀錄 ========== */
 function Records({data,setData,ym,st,toast}){
-  const defDate=ym===curMonth()?todayStr():`${ym}-01`;
-  const[f,setF]=useState({type:'expense',date:defDate,amount:'',category:'美食',note:''});
+  const defDate=()=>ym===curMonth()?todayStr():`${ym}-01`;
+  const blank=()=>({type:'expense',date:defDate(),amount:'',category:'美食',note:'',belong:ym,split:false,date2:'',amount2:''});
+  const[f,setF]=useState(blank);
   const[newCat,setNewCat]=useState('');
-  useEffect(()=>{setF(p=>({...p,date:p.date.slice(0,7)===ym?p.date:defDate}))},[ym]);
+  useEffect(()=>{setF(p=>({...p,belong:ym,date:p.date.slice(0,7)===ym?p.date:defDate()}))},[ym]);
   const cats=data.categories[f.type];
-  const set=(k,v)=>setF(p=>({...p,[k]:v,...(k==='type'?{category:data.categories[v][0]}:{})}));
+  const set=(k,v)=>setF(p=>{const n={...p,[k]:v};if(k==='type'){n.category=data.categories[v][0];if(v==='expense')n.split=false}
+    if(k==='date'&&v){const dm=v.slice(0,7);if(![addMonth(dm,-1),dm,addMonth(dm,1)].includes(n.belong))n.belong=dm}
+    if(k==='split'&&v&&!n.date2){const dm=(n.date||defDate()).slice(0,7);n.date2=`${addMonth(dm,1)}-05`}
+    return n});
   const addCat=()=>{const c=newCat.trim();if(!c)return;if(cats.includes(c)){set('category',c);setNewCat('');return}setData(d=>({...d,categories:{...d.categories,[f.type]:[...d.categories[f.type],c]}}));set('category',c);setNewCat('');toast(`新分類「${c}」誕生！`)};
-  const submit=e=>{e.preventDefault();const a=Number(f.amount);if(!(a>0)||!f.date)return;
-    setData(d=>({...d,records:[...d.records,{id:uid(),type:f.type,date:f.date,amount:a,category:f.category,note:f.note.trim()}]}));
-    setF(p=>({...p,amount:'',note:''}));toast(f.type==='income'?'進帳！錢錢仔開心到冒泡':'記下來了，誠實面對錢包是勇者的第一步');};
+  const dm=(f.date||defDate()).slice(0,7);
+  const belongOpts=[...new Set([addMonth(dm,-1),dm,addMonth(dm,1),ym])].sort();
+  const mk=(date,amount,note)=>{const r={id:uid(),type:f.type,date,amount,category:f.category,note};if(f.belong!==date.slice(0,7))r.month=f.belong;return r};
+  const submit=e=>{e.preventDefault();const a=Number(f.amount);if(!(a>0)||!f.date)return;const note=f.note.trim();
+    if(f.split){const a2=Number(f.amount2);if(!(a2>0)||!f.date2){toast('第二筆的日期和金額也要填喔');return}
+      const base=note||`${mLabel(f.belong)}${f.category}`;
+      setData(d=>({...d,records:[...d.records,mk(f.date,a,`${base}（第 1 筆）`),mk(f.date2,a2,`${base}（第 2 筆）`)]}));
+      toast(`兩筆都記好了，合計 ${money(a+a2)} 都算在 ${mLabel(f.belong)}`)}
+    else{setData(d=>({...d,records:[...d.records,mk(f.date,a,note)]}));toast(f.type==='income'?'進帳！錢錢仔開心到冒泡':'記下來了，誠實面對錢包是勇者的第一步')}
+    setF(p=>({...p,amount:'',amount2:'',note:''}))};
   const list=[...st.recs].sort((a,b)=>b.date.localeCompare(a.date));
+  const elsewhere=data.records.filter(r=>r.date.slice(0,7)===ym&&belongOf(r)!==ym).sort((a,b)=>a.date.localeCompare(b.date));
   const allCats=data.categories.expense;
-  return <section className="grid gap-5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+  const crossHint=(date,belong)=>date&&belong!==date.slice(0,7)?`${shortDate(date)} 入帳，算進 ${mLabel(belong)}`:'';
+  return <section className="grid gap-5 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
     <form onSubmit={submit} className="card p-5 space-y-4 self-start">
       <h2 className="text-2xl font-bold">記一筆</h2>
       <div className="grid grid-cols-2 gap-2"><button type="button" className={`btn ${f.type==='expense'?'bg-bub':'bg-white'}`} aria-pressed={f.type==='expense'} onClick={()=>set('type','expense')}>支出</button><button type="button" className={`btn ${f.type==='income'?'bg-mint':'bg-white'}`} aria-pressed={f.type==='income'} onClick={()=>set('type','income')}>收入</button></div>
-      <div className="grid grid-cols-2 gap-3"><Field label="日期"><input className="inp" type="date" value={f.date} onChange={e=>set('date',e.target.value)} required/></Field><Field label="金額"><input className="inp" type="number" inputMode="numeric" min="1" step="any" value={f.amount} onChange={e=>set('amount',e.target.value)} placeholder="0" required/></Field></div>
+      <div className="grid grid-cols-2 gap-3"><Field label={f.split?'第 1 筆日期':'日期'}><input className="inp" type="date" value={f.date} onChange={e=>set('date',e.target.value)} required/></Field><Field label={f.split?'第 1 筆金額':'金額'}><input className="inp" type="number" inputMode="numeric" min="1" step="any" value={f.amount} onChange={e=>set('amount',e.target.value)} placeholder="0" required/></Field></div>
+      {f.type==='income'&&<label className="flex items-center gap-3 sticker bg-white px-3 py-2 cursor-pointer min-h-[44px]"><input type="checkbox" className="w-5 h-5 accent-[#6BCB77]" checked={f.split} onChange={e=>set('split',e.target.checked)}/><span className="font-bold">這筆收入分兩次入帳（例如薪水 20 號、隔月 5 號）</span></label>}
+      {f.split&&<div className="grid grid-cols-2 gap-3"><Field label="第 2 筆日期"><input className="inp" type="date" value={f.date2} onChange={e=>set('date2',e.target.value)} required/></Field><Field label="第 2 筆金額"><input className="inp" type="number" inputMode="numeric" min="1" step="any" value={f.amount2} onChange={e=>set('amount2',e.target.value)} placeholder="0" required/></Field></div>}
+      <Field label="算在哪個月"><select className="inp" value={f.belong} onChange={e=>set('belong',e.target.value)}>{belongOpts.map(m=><option key={m} value={m}>{monthLabel(m)}{m===dm?'（入帳當月）':''}</option>)}</select></Field>
+      {(crossHint(f.date,f.belong)||(f.split&&crossHint(f.date2,f.belong)))&&<p className="sticker px-3 py-2 text-sm font-bold" style={{background:'#FFF1A8'}}>{[crossHint(f.date,f.belong),f.split?crossHint(f.date2,f.belong):''].filter(Boolean).join('；')}，任務進度和分析都會用 {mLabel(f.belong)} 計算。</p>}
       <Field label="分類"><div className="flex flex-wrap gap-2">{cats.map(c=><button type="button" key={c} onClick={()=>set('category',c)} aria-pressed={f.category===c} className="sticker px-3 py-1.5 text-sm font-bold min-h-[40px]" style={{background:f.category===c?(f.type==='expense'?catColor(c,allCats):'#6BCB77'):'#fff'}}>{c}</button>)}</div></Field>
       <div className="flex gap-2"><input className="inp" value={newCat} onChange={e=>setNewCat(e.target.value)} placeholder="自訂新分類" maxLength={10} aria-label="自訂新分類"/><button type="button" className="btn bg-white shrink-0" onClick={addCat}>新增</button></div>
-      <Field label="備註"><input className="inp" value={f.note} onChange={e=>set('note',e.target.value)} placeholder="例如：深夜拉麵（不後悔）" maxLength={40}/></Field>
-      <button className="btn bg-sun w-full">記帳完成！</button>
+      <Field label="備註"><input className="inp" value={f.note} onChange={e=>set('note',e.target.value)} placeholder={f.split?'例如：11 月薪水（會自動加上第 1／2 筆）':'例如：深夜拉麵（不後悔）'} maxLength={40}/></Field>
+      <button className="btn bg-sun w-full">{f.split?'兩筆一起記下來！':'記帳完成！'}</button>
     </form>
     <div className="card p-5 space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2"><h2 className="text-2xl font-bold">{monthLabel(ym)}明細</h2><p className="text-sm"><span className="text-green-700 font-bold">收入 {money(st.income)}</span>　<span className="text-red-600 font-bold">支出 {money(st.expense)}</span></p></div>
       {list.length===0?<p className="py-10 text-center text-ink/60">這個月還沒有任何紀錄，帳本白到發光。</p>:
       <ul className="divide-y-2 divide-dashed divide-ink/20">{list.map(r=><li key={r.id} className="py-2.5 flex items-center gap-3">
         <span className="sticker px-2 py-0.5 text-xs font-bold shrink-0" style={{background:r.type==='income'?'#C9F2A6':catColor(r.category,allCats)}}>{r.category}</span>
-        <div className="flex-1 min-w-0"><p className="font-bold truncate">{r.note||(r.type==='income'?'收入':'支出')}</p><p className="text-xs text-ink/60">{r.date}</p></div>
+        <div className="flex-1 min-w-0"><p className="font-bold truncate">{r.note||(r.type==='income'?'收入':'支出')}</p><p className="text-xs text-ink/60">{r.date}{r.month&&<span className="ml-2 sticker !shadow-none !border-2 px-1.5 text-[11px] font-bold" style={{background:'#FFF1A8'}}>{shortDate(r.date)} 入帳・算在 {mLabel(r.month)}</span>}</p></div>
         <span className={`num text-lg ${r.type==='income'?'text-green-700':'text-red-600'}`}>{r.type==='income'?'+':'−'}{Math.round(r.amount).toLocaleString('zh-TW')}</span>
         <button className="btn bg-white !min-h-[36px] !px-2.5 !py-0 text-sm" aria-label={`刪除 ${r.note||r.category}`} onClick={()=>setData(d=>({...d,records:d.records.filter(x=>x.id!==r.id)}))}>✕</button>
       </li>)}</ul>}
+      {elsewhere.length>0&&<div className="sticker p-3 text-sm" style={{background:'#F3ECFF'}}><p className="font-bold mb-1">這個月入帳、但算在其他月份的紀錄</p>
+        <ul className="space-y-1">{elsewhere.map(r=><li key={r.id} className="flex justify-between gap-2"><span className="truncate">{shortDate(r.date)}　{r.note||r.category} → {monthLabel(belongOf(r))}</span><span className="num">{r.type==='income'?'+':'−'}{Math.round(r.amount).toLocaleString('zh-TW')}</span></li>)}</ul></div>}
     </div>
   </section>;
 }
